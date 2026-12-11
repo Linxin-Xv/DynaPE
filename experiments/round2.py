@@ -9,7 +9,7 @@ if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("--seed",type=int,required=True)
     p.add_argument("--resume",action="store_true")
-    p.add_argument("--config",choices=["round2","adaptive256","copy256","symbolic256","matrix256"],default="round2")
+    p.add_argument("--config",choices=["round2","adaptive256","copy256","symbolic256","matrix256","duration256"],default="round2")
     args=p.parse_args()
     cfg=json.loads((Path("configs")/f"{args.config}.json").read_text())
     if args.seed not in cfg["seeds"]:
