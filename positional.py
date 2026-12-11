@@ -26,7 +26,7 @@ class Dynamics(nn.Module):
             self.raw = nn.Parameter(torch.logit(alpha / .05).repeat(heads, 1))
             if kind == "learnable_freq":
                 self.freq_logit = nn.Parameter(torch.zeros(heads, len(i)))
-        elif kind not in ("multiscale","adaptive_spiral"):
+        elif kind not in ("multiscale","adaptive_spiral","matrix_block"):
             raise ValueError(kind)
         self.register_buffer("fixed_alpha", alpha)
 
@@ -47,6 +47,18 @@ class Dynamics(nn.Module):
         exponent = t * self.rates()[:, None] * (1 if key else -1)
         scale = exponent.exp()
         a, b = x.to(dtype).unflatten(-1, (-1, 2)).unbind(-1)
+        if self.kind=="matrix_block":
+            # G = -alpha I + A, A^2 = -(omega^2 - delta^2) I.
+            omega=self.frequencies().to(dtype)
+            delta=.5*torch.minimum(self.rates().to(dtype),omega)
+            nu=(omega.square()-delta.square()).sqrt()
+            phase=t*nu
+            c=phase.cos()
+            sin_over_nu=phase.sin()/nu
+            shear=sin_over_nu*delta*(1 if key else -1)
+            rotation=sin_over_nu*omega
+            return torch.stack((((c+shear)*a-rotation*b)*scale,
+                                (rotation*a+(c-shear)*b)*scale),-1).flatten(-2)
         c, s = angle.cos(), angle.sin()
         return torch.stack(((a*c-b*s)*scale, (a*s+b*c)*scale), -1).flatten(-2)
 

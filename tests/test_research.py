@@ -208,3 +208,18 @@ def test_extension_targets(task):
             predicted=row[1]-32+row[2:-1].count(3)-row[2:-1].count(2)
             label=int(predicted+(1 if row[-1]==9 else -1)>=row[0]-16)
         assert y[b,-1]==label
+
+
+@pytest.mark.parametrize("key",[False,True])
+def test_nonnormal_block_matches_exp(key):
+    pe=Dynamics("matrix_block",2,8)
+    a=pe.rates()[0].double()
+    w=pe.frequencies().double()
+    delta=.5*torch.minimum(a,w)
+    G=torch.stack((-a-delta,-w,w,-a+delta),-1).reshape(-1,2,2)
+    assert (G@G.mT-G.mT@G).abs().max()>1e-4
+    t=torch.tensor([0,3,16,103,511])
+    x=torch.randn(1,2,len(t),8,dtype=torch.double)
+    mats=torch.linalg.matrix_exp((t-20)[:,None,None,None]*(-G.mT if key else G))
+    ref=torch.einsum("tpij,bhtpj->bhtpi",mats,x.reshape(1,2,len(t),4,2))
+    torch.testing.assert_close(pe.transform(x,t,20,key),ref.flatten(-2),atol=1e-5,rtol=2e-5)

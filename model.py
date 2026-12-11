@@ -44,6 +44,8 @@ class Block(nn.Module):
             center = L//2
             if L > 4096:
                 raise ValueError("adaptive time is validated up to 4096 tokens")
+        if L>4096 and self.pe.kind=="matrix_block":
+            raise ValueError("matrix blocks are validated up to length 4096")
         # Bound the intermediate exponent at the configured maximum rate.
         if L > 4096 and self.pe.kind in ("multiscale","hybrid","learnable","learnable_freq"):
             # Relative tile implementation avoids reciprocal key overflow.
@@ -63,7 +65,7 @@ class Block(nn.Module):
                 scores.append(logits.masked_fill(gap<0,-torch.inf).softmax(-1) @ v.float())
             out = torch.cat(scores,2)
         else:
-            if (L > 1400 and self.pe.kind in ("multiscale","hybrid","learnable","learnable_freq")) or (L > 900 and self.pe.kind == "adaptive_spiral"):
+            if (L > 1400 and self.pe.kind in ("multiscale","hybrid","learnable","learnable_freq","matrix_block")) or (L > 900 and self.pe.kind == "adaptive_spiral"):
                 q, k = q.double(), k.double()
             q = self.pe.transform(q,coord[...,start:],center)
             k = self.pe.transform(k,coord,center,key=True)
