@@ -69,7 +69,8 @@ def run(c,kind,task,seed,root,resume):
                   torch=torch.__version__,python=sys.version,platform=platform.platform(),
                   threads=torch.get_num_threads(),device="cpu",precision="fp32",
                   parameters=sum(p.numel() for p in net.parameters()),
-                  pe_parameters=sum(p.numel() for b in net.blocks for p in b.pe.parameters()))
+                  pe_parameters=sum(p.numel() for b in net.blocks for p in b.pe.parameters())
+                  +sum(b.time_weight.numel()+b.time_bias.numel() for b in net.blocks if b.adaptive))
     checkpoint = path/"checkpoint.pt"
     if (path/"manifest.json").exists() and json.loads((path/"manifest.json").read_text())!=config:
         raise ValueError("resume manifest mismatch")

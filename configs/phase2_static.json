@@ -1,0 +1,10 @@
+{
+  "width": 32, "heads": 2, "layers": 2, "mlp": 64, "vocab": 64,
+  "length": 256, "eval_lengths": [64,128,256,512,1024,2048,4096],
+  "batch": 4, "eval_batches": 8, "steps": 500, "lr": 0.0003,
+  "weight_decay": 0.01, "clip": 1.0, "pairs": 3,
+  "seeds": [42,123,2026],
+  "models": ["nope","sinusoidal","rope","alibi","xpos","fixed","multiscale","learnable","learnable_freq","hybrid"],
+  "tasks": ["fflm","mqar"],
+  "validation_interval": 0
+}

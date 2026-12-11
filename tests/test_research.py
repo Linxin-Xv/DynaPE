@@ -137,3 +137,55 @@ def test_loss_mask_and_matched_initialization():
     logits=logits.detach().clone()
     logits[y==-100]=torch.randn_like(logits[y==-100])
     torch.testing.assert_close(first,F.cross_entropy(logits.flatten(0,1),y.flatten()))
+
+
+@pytest.mark.parametrize("base",["rope","multiscale"])
+def test_adaptive_unit_and_no_future(base):
+    torch.manual_seed(4)
+    adaptive=Decoder(CFG,"adaptive_"+base)
+    torch.manual_seed(4)
+    static=Decoder(CFG,base)
+    x=torch.randint(64,(2,21))
+    torch.testing.assert_close(adaptive(x),static(x),atol=2e-6,rtol=2e-5)
+    with torch.no_grad():
+        for b in adaptive.blocks:
+            b.time_weight.normal_(std=.2)
+            b.time_bias.fill_(.1)
+    full=adaptive(x)
+    prefix, cache=adaptive(x[:,:9],return_cache=True)
+    torch.testing.assert_close(prefix,full[:,:9])
+    tail,cache=adaptive(x[:,9:],cache=cache,return_cache=True)
+    torch.testing.assert_close(tail,full[:,9:])
+    for _,_,tau in cache:
+        assert (tau.diff(dim=1)>=.749).all() and (tau.diff(dim=1)<=1.251).all()
+    full.square().mean().backward()
+    assert all(b.time_weight.grad.isfinite().all() for b in adaptive.blocks)
+
+
+def test_adaptive_long_single_query_cache():
+    torch.manual_seed(9)
+    net=Decoder(CFG,"adaptive_multiscale")
+    with torch.no_grad():
+        for b in net.blocks:
+            b.time_weight.normal_(std=.1)
+        x=torch.randint(64,(1,1405))
+        full=net(x)
+        _,cache=net(x[:,:1401],return_cache=True)
+        suffix=net(x[:,1401:],cache=cache)
+    assert suffix.isfinite().all()
+    torch.testing.assert_close(suffix,full[:,1401:],atol=2e-6,rtol=2e-5)
+
+
+@pytest.mark.parametrize("task",["fflm","mqar"])
+def test_counterfactual_pair_structure(task):
+    from phase2_pairs import examples
+    a,b,c,y,z=examples(task,64,16,42,0,64)
+    assert (y!=z).all() and (a[:,-1]==b[:,-1]).all() and (a[:,-1]==c[:,-1]).all()
+    if task=="fflm":
+        for i in range(len(y)):
+            src=(a[i,:-1:2]==2).nonzero().item()*2+1
+            assert a[i,src]==c[i,src]==y[i] and b[i,src]==z[i]
+    else:
+        for i in range(len(y)):
+            src=(a[i,:6:2]==a[i,-1]).nonzero().item()*2+1
+            assert a[i,src]==c[i,src]==y[i] and b[i,src]==z[i]

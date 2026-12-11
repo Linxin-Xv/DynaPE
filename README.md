@@ -1,5 +1,7 @@
 # DynaPE · Dynamical Positional Encoding for Transformers
 
+本分支发布 **Phase 2 低预算多种子实验**：72 组实测、逐种子结果和配对干预。参阅[结果与结论](results/phase2-pilot/report.md)及[复现说明](docs/phase2-reproduce.md)。下方保留首轮复现流程。
+
 用于验证位置动力学公式、合成记忆任务和长度外推的 CPU/PyTorch 科研起点。当前交付覆盖 Phase 0、Phase 1 及独立的二维分块数学分析。参见 [首轮报告](docs/report.md)、[数学推导](docs/math.md) 和 [相关工作](docs/related-work.md)。
 
 ## 复现实验
