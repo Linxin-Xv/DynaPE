@@ -25,16 +25,14 @@ def batch(task,L,B,seed,split,index,vocab=64,pairs=3):
         op = torch.where(op==0,2,torch.where((op==1) & (task=="fflm_lm"),4,3))
         op[:,0], op[:,-1] = 2,4
         bits = rand(2,B,n)
-        state = bits[:,0]
-        last = torch.ones_like(state)
-        for j in range(n):
-            write,read = op[:,j]==2,op[:,j]==4
-            state = torch.where(write,bits[:,j],state)
-            last = torch.where(write,2*j+1,last)
-            x[:,2*j] = op[:,j]
-            x[:,2*j+1] = torch.where(read,state,bits[:,j])
-            y[read,2*j] = state[read]
-            dist[read,2*j] = 2*j-last[read]
+        slots = torch.arange(n)
+        last = torch.where(op==2, slots, 0).cummax(dim=1).values
+        state = bits.gather(1,last)
+        read = op==4
+        x[:,:2*n:2] = op
+        x[:,1:2*n:2] = torch.where(read,state,bits)
+        y[:,:2*n:2] = torch.where(read,state,-100)
+        dist[:,:2*n:2] = torch.where(read,2*(slots-last)-1,-1)
         if task=="fflm_lm":
             y[:,:2*n-1] = x[:,1:2*n]
     elif task=="mqar":

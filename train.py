@@ -25,7 +25,7 @@ def evaluate(net,c,seed,task,split,L):
     distances = {}
     start = time.perf_counter()
     for j in range(c["eval_batches"]):
-        x,y,d = batch(task,L,c["batch"],seed,split,j,c["vocab"],c["pairs"])
+        x,y,d = batch(task,L,c.get("eval_batch_size",c["batch"]),seed,c.get("stream_prefix","")+split,j,c["vocab"],c["pairs"])
         logits = net(x)
         pred = logits.argmax(-1)
         valid = y!=-100
@@ -50,7 +50,7 @@ def evaluate(net,c,seed,task,split,L):
             hits = torch.cat(generated,1)==y[:,n:2*n]
             free += hits.sum().item()
             free_exact += hits.all(1).sum().item()
-    samples = c["batch"]*c["eval_batches"]
+    samples = c.get("eval_batch_size",c["batch"])*c["eval_batches"]
     return dict(length=L,loss=loss/(samples*(2*(L//2)-1) if task=="fflm_lm" else count),
                 accuracy=correct/count,exact=exact/samples,correct=correct,count=count,
                 free_accuracy=free/count if task in ("copy","reverse") else None,
@@ -83,7 +83,7 @@ def run(c,kind,task,seed,root,resume):
     try:
         for i in range(len(logs),c["steps"]):
             start=time.perf_counter()
-            x,y,_=batch(task,c["length"],c["batch"],seed,"train",i,c["vocab"],c["pairs"])
+            x,y,_=batch(task,c["length"],c["batch"],seed,c.get("stream_prefix","")+"train",i,c["vocab"],c["pairs"])
             opt.zero_grad(set_to_none=True)
             logits=net(x)
             loss=F.cross_entropy(logits.flatten(0,1),y.flatten())

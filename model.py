@@ -27,7 +27,7 @@ class Block(nn.Module):
         pos = torch.arange(L, device=x.device) + offset
         center = offset + L//2
         # Bound the intermediate exponent at the configured maximum rate.
-        if L > 1400 and self.pe.kind in ("multiscale","hybrid","learnable","learnable_freq"):
+        if L > 4096 and self.pe.kind in ("multiscale","hybrid","learnable","learnable_freq"):
             # Relative tile implementation avoids reciprocal key overflow.
             scores = []
             for s in range(0,q.size(2),16):
@@ -45,6 +45,8 @@ class Block(nn.Module):
                 scores.append(logits.masked_fill(gap<0,-torch.inf).softmax(-1) @ v.float())
             out = torch.cat(scores,2)
         else:
+            if L > 1400 and self.pe.kind in ("multiscale","hybrid","learnable","learnable_freq"):
+                q, k = q.double(), k.double()
             q = self.pe.transform(q,pos[start:],center)
             k = self.pe.transform(k,pos,center,key=True)
             mask = None

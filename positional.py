@@ -39,11 +39,12 @@ class Dynamics(nn.Module):
     def transform(self, x, positions, center, key=False):
         if self.kind in ("nope", "sinusoidal", "alibi"):
             return x
-        t = (positions - center).float()[:, None]
+        dtype = torch.float64 if x.dtype == torch.float64 else torch.float32
+        t = (positions - center).to(dtype)[:, None]
         angle = t * self.frequencies().reshape(-1, 1, x.shape[-1] // 2)
         exponent = t * self.rates()[:, None] * (1 if key else -1)
         scale = exponent.exp()
-        a, b = x.float().unflatten(-1, (-1, 2)).unbind(-1)
+        a, b = x.to(dtype).unflatten(-1, (-1, 2)).unbind(-1)
         c, s = angle.cos(), angle.sin()
         return torch.stack(((a*c-b*s)*scale, (a*s+b*c)*scale), -1).flatten(-2)
 
