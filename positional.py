@@ -1,0 +1,57 @@
+"""Adjacent 2D blocks. Input shape [batch, heads, time, channels]."""
+import math
+import torch
+from torch import nn
+
+
+class Dynamics(nn.Module):
+    def __init__(self, kind, heads, dim):
+        super().__init__()
+        if dim % 2:
+            raise ValueError("head dimension must be even")
+        self.kind = kind
+        i = torch.arange(0, dim, 2).float()
+        self.register_buffer("omega", 10000 ** (-i / dim))
+        half = torch.logspace(math.log10(16), math.log10(2048), len(i))
+        alpha = math.log(2) / half
+        if kind in ("nope", "rope", "sinusoidal", "alibi"):
+            alpha.zero_()
+        elif kind == "xpos":
+            alpha = -torch.log((i + .4 * dim) / (1.4 * dim)) / 512
+        elif kind == "fixed":
+            alpha.fill_(math.log(2) / 128)
+        elif kind == "hybrid":
+            alpha[1::2] = 0
+        elif kind in ("learnable", "learnable_freq"):
+            self.raw = nn.Parameter(torch.logit(alpha / .05).repeat(heads, 1))
+            if kind == "learnable_freq":
+                self.freq_logit = nn.Parameter(torch.zeros(heads, len(i)))
+        elif kind != "multiscale":
+            raise ValueError(kind)
+        self.register_buffer("fixed_alpha", alpha)
+
+    def rates(self):
+        return .05 * self.raw.sigmoid() if hasattr(self, "raw") else self.fixed_alpha[None]
+
+    def frequencies(self):
+        return self.omega * (2 * self.freq_logit.sigmoid() if hasattr(self, "freq_logit") else 1)
+
+    def transform(self, x, positions, center, key=False):
+        if self.kind in ("nope", "sinusoidal", "alibi"):
+            return x
+        t = (positions - center).float()[:, None]
+        angle = t * self.frequencies().reshape(-1, 1, x.shape[-1] // 2)
+        exponent = t * self.rates()[:, None] * (1 if key else -1)
+        scale = exponent.exp()
+        a, b = x.float().unflatten(-1, (-1, 2)).unbind(-1)
+        c, s = angle.cos(), angle.sin()
+        return torch.stack(((a*c-b*s)*scale, (a*s+b*c)*scale), -1).flatten(-2)
+
+
+def relative_score(q, k, gap, alpha, omega):
+    """Independent 2x2 matrix reference for one causal pair, one head."""
+    angle = -gap * omega
+    c, s = angle.cos(), angle.sin()
+    rotation = torch.stack((c, -s, s, c), -1).reshape(-1, 2, 2)
+    product = torch.einsum("id,ide,ie->i", q.reshape(-1, 2), rotation, k.reshape(-1, 2))
+    return ((-gap * alpha).exp() * product).sum() / math.sqrt(q.numel())

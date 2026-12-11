@@ -1,0 +1,93 @@
+import math
+import pytest
+import torch
+from torch.nn import functional as F
+from positional import Dynamics, relative_score
+from model import Decoder
+from benchmarks import batch
+
+torch.set_num_threads(1)
+CFG = dict(vocab=64,width=32,mlp=64,heads=2,layers=2)
+KINDS = ["nope","sinusoidal","rope","alibi","xpos","fixed","multiscale","hybrid","learnable","learnable_freq"]
+
+
+def test_two_dimensional_dynamics():
+    torch.manual_seed(9)
+    q,k = torch.randn(2,1,1,12,8)
+    p = torch.arange(12)
+    spiral = Dynamics("multiscale",1,8)
+    Q = spiral.transform(q,p,0)
+    K = spiral.transform(k,p,0,True)
+    expected = q.unflatten(-1,(-1,2)).norm(dim=-1)*(-p[:,None]*spiral.rates()).exp()
+    torch.testing.assert_close(Q.unflatten(-1,(-1,2)).norm(dim=-1),expected)
+    for m in range(12):
+        for n in range(m+1):
+            expected = relative_score(q[0,0,m],k[0,0,n],m-n,spiral.rates()[0],spiral.omega)
+            torch.testing.assert_close(Q[0,0,m]@K[0,0,n]/math.sqrt(8),expected)
+    spiral.fixed_alpha.zero_()
+    rope = Dynamics("rope",1,8).transform(q,p,0)
+    torch.testing.assert_close(spiral.transform(q,p,0),rope)
+    torch.testing.assert_close(q.norm(dim=-1),rope.norm(dim=-1))
+
+
+@pytest.mark.parametrize("kind",KINDS)
+def test_causal_cache_and_offset(kind):
+    torch.manual_seed(3)
+    net = Decoder(CFG,kind)
+    x = torch.randint(64,(2,15))
+    full = net(x)
+    prefix,cache = net(x[:,:7],return_cache=True)
+    torch.testing.assert_close(prefix,full[:,:7])
+    torch.testing.assert_close(net(x[:,7:],cache=cache),full[:,7:])
+    if kind!="sinusoidal":
+        torch.testing.assert_close(net(x,offset=8193),full)
+    full.square().mean().backward()
+    for p in net.parameters():
+        assert p.grad is not None and p.grad.isfinite().all()
+
+
+@pytest.mark.parametrize("task",["fflm","fflm_lm","mqar","copy","reverse"])
+def test_answers(task):
+    def make(split):
+        return batch(task,32,8,42,split,0)
+    x,y,d=make("train")
+    assert torch.equal(x,make("train")[0])
+    assert not torch.equal(x,make("test")[0])
+    assert not torch.equal(make("validation")[0],make("test")[0])
+    for b,q in (d>=0).nonzero().tolist():
+        src=q-int(d[b,q])
+        assert y[b,q]==x[b,src]
+        if task.startswith("fflm"):
+            assert x[b,q]==4 and x[b,src-1]==2
+            assert not (x[b,src+1:q:2]==2).any()
+        if task=="mqar":
+            assert x[b,src-1]==x[b,q]
+    if task!="fflm_lm":
+        assert torch.equal(d<0,y==-100)
+    if task=="fflm":
+        assert ((x[:,::2]==4).sum(1)==1).all()
+
+
+@pytest.mark.parametrize("dtype",[torch.float32,torch.bfloat16])
+def test_long_cached_reference(dtype):
+    block = Decoder(CFG,"multiscale").blocks[0]
+    x=torch.randn(1,1,32)
+    k,v=torch.randn(2,1,2,4095,16)
+    with torch.autocast("cpu",dtype=torch.bfloat16,enabled=dtype==torch.bfloat16):
+        out,_=block(x,4095,0,(k.to(dtype),v.to(dtype)))
+    assert out.isfinite().all()
+    # Evaluate the final query independently using factorization in FP64.
+    if dtype==torch.float32:
+        q,lk,lv=block.qkv(block.norm(x)).unflatten(-1,(3,2,16)).permute(2,0,3,1,4)
+        keys=torch.cat((k,lk),2)
+        vals=torch.cat((v,lv),2)
+        pos=torch.arange(4096,dtype=torch.double)
+        def factor(z,p,sign):
+            phase=p[:,None]*block.pe.omega.double()
+            a,b=z.double().unflatten(-1,(-1,2)).unbind(-1)
+            scale=((p[:,None]-2048)*sign*block.pe.rates().double()).exp()
+            return torch.stack(((a*phase.cos()-b*phase.sin())*scale,(a*phase.sin()+b*phase.cos())*scale),-1).flatten(-2)
+        logits=factor(q,pos[-1:],-1)@factor(keys,pos,1).transpose(-1,-2)/4
+        attn=(logits.softmax(-1)@vals.double()).transpose(1,2).flatten(-2).float()
+        h=x+block.out(attn)
+        torch.testing.assert_close(out,h+block.mlp(h))
