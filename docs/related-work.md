@@ -16,3 +16,7 @@
 |[Forgetting Transformer](https://arxiv.org/abs/2503.02130)|对未归一化注意力权重施加门控与缩放有符号点积在数学上不同，负 logit 趋近零可能提高对应权重。|[FoX](https://github.com/zhixuan-lin/forgetting-transformer)，MIT|
 
 固定多尺度模型与 xPos 共享“每个二维平面一个正缩放与一个旋转”的核族。两者在此处的差异是衰减率随通道变化的安排。潜在研究价值在于配对数据下的半衰距离、可辨识性及误差曲线能否形成跨任务、跨种子的可重复联系。LieRE、GRAPE、CARoPE 的优先权、发表记录、公式及实现仍待逐篇复核；本阶段无原创性结论。
+
+## 多种子实验补记
+
+核对了 arXiv 作者摘要及版本编号。LieRE 在更一般的生成元空间学习稠密反对称矩阵，适用于多维位置；本仓库的非正规对照取固定二维 Ω−D，谱与范数分析包含耗散。GRAPE 给出了基于群作用的统一描述，涵盖乘法旋转与加性 logit 偏置。这里的半衰距离安排和时间步门控属于检验对象，旋转群及指数表示已有先例。CARoPE 的确切文献标识本轮尚未核实。这两条补记的代码授权和正式发表状态也尚未核实。[LieRE: Lie Rotational Positional Encodings](https://arxiv.org/abs/2406.10322v5) · [Group Representational Position Encoding](https://arxiv.org/abs/2512.07805v6)

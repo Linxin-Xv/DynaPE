@@ -63,13 +63,16 @@ def measure(path):
             buckets.append(torch.stack([
                 pred==answer,changed.argmax(-1)==alt,(pred==answer)&(changed.argmax(-1)==alt),
                 eq_pred==answer,eq_pred!=pred,js(base,equiv),
-                js(base,changed)
-            ],dim=-1).reshape(-1,7))
+                js(base,changed),(pred==answer)&(eq_pred==answer)
+            ],dim=-1).reshape(-1,8))
         values=torch.cat(buckets)
         row=dict(task=meta["task"],model=meta["kind"],seed=meta["seed"],gap=gap,count=len(values))
         row.update(zip(["accuracy","changed_accuracy","both_correct","equivalent_accuracy",
-                        "equivalent_disagreement","equivalent_js_nats","changed_js_nats"],
+                        "equivalent_disagreement","equivalent_js_nats","changed_js_nats","equivalent_both_correct"],
                        values.mean(0).tolist()))
+        for col,idx in [("correct",0),("changed_correct",1),("both_correct_count",2),
+                        ("equivalent_correct",3),("equivalent_both_correct_count",7)]:
+            row[col]=int(values[:,idx].sum())
         rows.append(row)
     return rows
 
@@ -80,5 +83,9 @@ if __name__=="__main__":
     paths=sorted(root.glob("*/metrics.json"))
     if len(paths)!=60:
         raise RuntimeError("the complete 60-run grid is required")
+    paths+=sorted(Path("results/adaptive256").glob("*/metrics.json"))
+    paths+=sorted(Path("results/matrix256").glob("*/metrics.json"))
+    if len(paths)!=78:
+        raise RuntimeError("adaptive and matrix checkpoints are required")
     rows=[row for path in paths for row in measure(path.parent)]
     write_rows(root/"paired_interventions.csv",rows)

@@ -1,0 +1,214 @@
+{
+  "validation": {
+    "length": 256,
+    "loss": 0.6565105766057968,
+    "accuracy": 0.5625,
+    "exact": 0.5625,
+    "correct": 9,
+    "count": 16,
+    "free_samples": 0,
+    "free_accuracy": null,
+    "free_exact": null,
+    "distances": {
+      "255": [
+        9,
+        16
+      ]
+    },
+    "seconds": 0.02074331800008622,
+    "goal_counts": {
+      "violations": 7,
+      "missed": 1,
+      "false_alarms": 6
+    }
+  },
+  "test": [
+    {
+      "length": 64,
+      "loss": 0.6118704676628113,
+      "accuracy": 0.75,
+      "exact": 0.75,
+      "correct": 12,
+      "count": 16,
+      "free_samples": 0,
+      "free_accuracy": null,
+      "free_exact": null,
+      "distances": {
+        "63": [
+          12,
+          16
+        ]
+      },
+      "seconds": 0.010562653999841132,
+      "goal_counts": {
+        "violations": 9,
+        "missed": 1,
+        "false_alarms": 3
+      }
+    },
+    {
+      "length": 128,
+      "loss": 0.702032707631588,
+      "accuracy": 0.625,
+      "exact": 0.625,
+      "correct": 10,
+      "count": 16,
+      "free_samples": 0,
+      "free_accuracy": null,
+      "free_exact": null,
+      "distances": {
+        "127": [
+          10,
+          16
+        ]
+      },
+      "seconds": 0.04976340899997922,
+      "goal_counts": {
+        "violations": 7,
+        "missed": 2,
+        "false_alarms": 4
+      }
+    },
+    {
+      "length": 256,
+      "loss": 0.728039100766182,
+      "accuracy": 0.5,
+      "exact": 0.5,
+      "correct": 8,
+      "count": 16,
+      "free_samples": 0,
+      "free_accuracy": null,
+      "free_exact": null,
+      "distances": {
+        "255": [
+          8,
+          16
+        ]
+      },
+      "seconds": 0.027029610999989018,
+      "goal_counts": {
+        "violations": 7,
+        "missed": 2,
+        "false_alarms": 6
+      }
+    },
+    {
+      "length": 512,
+      "loss": 0.7052457481622696,
+      "accuracy": 0.625,
+      "exact": 0.625,
+      "correct": 10,
+      "count": 16,
+      "free_samples": 0,
+      "free_accuracy": null,
+      "free_exact": null,
+      "distances": {
+        "511": [
+          10,
+          16
+        ]
+      },
+      "seconds": 0.07492191799997272,
+      "goal_counts": {
+        "violations": 11,
+        "missed": 4,
+        "false_alarms": 2
+      }
+    },
+    {
+      "length": 1024,
+      "loss": 0.7086528837680817,
+      "accuracy": 0.75,
+      "exact": 0.75,
+      "correct": 12,
+      "count": 16,
+      "free_samples": 0,
+      "free_accuracy": null,
+      "free_exact": null,
+      "distances": {
+        "1023": [
+          12,
+          16
+        ]
+      },
+      "seconds": 0.12131192600008944,
+      "goal_counts": {
+        "violations": 11,
+        "missed": 3,
+        "false_alarms": 1
+      }
+    },
+    {
+      "length": 2048,
+      "loss": 0.7963950484991074,
+      "accuracy": 0.3125,
+      "exact": 0.3125,
+      "correct": 5,
+      "count": 16,
+      "free_samples": 0,
+      "free_accuracy": null,
+      "free_exact": null,
+      "distances": {
+        "2047": [
+          5,
+          16
+        ]
+      },
+      "seconds": 0.6899710360000881,
+      "goal_counts": {
+        "violations": 8,
+        "missed": 6,
+        "false_alarms": 5
+      }
+    },
+    {
+      "length": 4096,
+      "loss": 0.7187857553362846,
+      "accuracy": 0.6875,
+      "exact": 0.6875,
+      "correct": 11,
+      "count": 16,
+      "free_samples": 0,
+      "free_accuracy": null,
+      "free_exact": null,
+      "distances": {
+        "4095": [
+          11,
+          16
+        ]
+      },
+      "seconds": 2.3942727680000644,
+      "goal_counts": {
+        "violations": 10,
+        "missed": 4,
+        "false_alarms": 1
+      }
+    }
+  ],
+  "alpha": [
+    [
+      [
+        0.04332169517874718,
+        0.0,
+        0.010830425657331944,
+        0.0,
+        0.0027076061815023422,
+        0.0,
+        0.0006769017199985683,
+        0.0
+      ]
+    ],
+    [
+      [
+        0.04332169517874718,
+        0.0,
+        0.010830425657331944,
+        0.0,
+        0.0027076061815023422,
+        0.0,
+        0.0006769017199985683,
+        0.0
+      ]
+    ]
+  ]
+}

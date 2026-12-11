@@ -1,6 +1,8 @@
 # DynaPE · Dynamical Positional Encoding for Transformers
 
-用于验证位置动力学公式、合成记忆任务和长度外推的 CPU/PyTorch 科研起点。当前交付覆盖 Phase 0、Phase 1 及独立的二维分块数学分析。参见 [首轮报告](docs/report.md)、[数学推导](docs/math.md) 和 [相关工作](docs/related-work.md)。
+研究 Transformer 位置编码、记忆检索与长度外推的 PyTorch 实验框架。本仓库已保存首轮试验和后续长度 256 的六组实验设计。后续实验包含 141 次训练，均以三个种子运行，测试长度覆盖 64～4096。主要结果、失败案例和资源限制见 [综合报告](docs/findings.md)，各模型测试曲线见 [主对比报告](docs/round2.md)。
+
+[复现第二轮](docs/reproduce-round2.md) · [逐次训练清单](figures/suite/verified_runs.csv) · [逐种子长程指标](figures/suite/long_range.csv) · [数学推导](docs/math.md) · [相关工作](docs/related-work.md) · [首轮报告](docs/report.md)
 
 ## 复现实验
 

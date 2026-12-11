@@ -1,0 +1,53 @@
+{
+  "config": {
+    "width": 32,
+    "heads": 2,
+    "layers": 2,
+    "mlp": 64,
+    "vocab": 64,
+    "length": 256,
+    "eval_lengths": [
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048,
+      4096
+    ],
+    "batch": 4,
+    "eval_batches": 32,
+    "steps": 5000,
+    "lr": 0.0003,
+    "weight_decay": 0.01,
+    "clip": 1.0,
+    "pairs": 3,
+    "seeds": [
+      42,
+      123,
+      2026
+    ],
+    "models": [
+      "rope",
+      "multiscale"
+    ],
+    "tasks": [
+      "mqar"
+    ],
+    "validation_interval": 500,
+    "eval_batch_size": 2,
+    "stream_prefix": "duration-study-"
+  },
+  "kind": "rope",
+  "task": "mqar",
+  "seed": 123,
+  "commit": "5d004dbb778bf1639f9cf92c1b50aa38379b366b",
+  "torch": "2.15.0+cpu",
+  "python": "3.12.14 (main, Aug 25 2026, 14:00:49) [Clang 22.1.3 ]",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "threads": 1,
+  "device": "cpu",
+  "precision": "fp32",
+  "parameters": 19200,
+  "pe_parameters": 0
+}

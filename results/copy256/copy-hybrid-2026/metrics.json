@@ -1,0 +1,182 @@
+{
+  "validation": {
+    "length": 256,
+    "loss": 2.853577651376799,
+    "accuracy": 0.843503937007874,
+    "exact": 0.0,
+    "correct": 1714,
+    "count": 2032,
+    "free_samples": 16,
+    "free_accuracy": 0.8385826771653543,
+    "free_exact": 0.0,
+    "distances": {
+      "127": [
+        1714,
+        2032
+      ]
+    },
+    "seconds": 3.3297021470000345,
+    "goal_counts": null
+  },
+  "test": [
+    {
+      "length": 64,
+      "loss": 4.262247393208165,
+      "accuracy": 0.012096774193548387,
+      "exact": 0.0,
+      "correct": 6,
+      "count": 496,
+      "free_samples": 16,
+      "free_accuracy": 0.010080645161290322,
+      "free_exact": 0.0,
+      "distances": {
+        "31": [
+          6,
+          496
+        ]
+      },
+      "seconds": 0.8828351229999498,
+      "goal_counts": null
+    },
+    {
+      "length": 128,
+      "loss": 4.234530252123636,
+      "accuracy": 0.010912698412698412,
+      "exact": 0.0,
+      "correct": 11,
+      "count": 1008,
+      "free_samples": 16,
+      "free_accuracy": 0.01984126984126984,
+      "free_exact": 0.0,
+      "distances": {
+        "63": [
+          11,
+          1008
+        ]
+      },
+      "seconds": 1.7046129259999816,
+      "goal_counts": null
+    },
+    {
+      "length": 256,
+      "loss": 2.8621414364792233,
+      "accuracy": 0.8326771653543307,
+      "exact": 0.0,
+      "correct": 1692,
+      "count": 2032,
+      "free_samples": 16,
+      "free_accuracy": 0.8292322834645669,
+      "free_exact": 0.0,
+      "distances": {
+        "127": [
+          1692,
+          2032
+        ]
+      },
+      "seconds": 3.9992179190001025,
+      "goal_counts": null
+    },
+    {
+      "length": 512,
+      "loss": 4.250617771522672,
+      "accuracy": 0.013970588235294118,
+      "exact": 0.0,
+      "correct": 57,
+      "count": 4080,
+      "free_samples": 2,
+      "free_accuracy": 0.0196078431372549,
+      "free_exact": 0.0,
+      "distances": {
+        "255": [
+          57,
+          4080
+        ]
+      },
+      "seconds": 1.3035853540000062,
+      "goal_counts": null
+    },
+    {
+      "length": 1024,
+      "loss": 4.227492121567698,
+      "accuracy": 0.020425636007827788,
+      "exact": 0.0,
+      "correct": 167,
+      "count": 8176,
+      "free_samples": 2,
+      "free_accuracy": 0.025440313111545987,
+      "free_exact": 0.0,
+      "distances": {
+        "511": [
+          167,
+          8176
+        ]
+      },
+      "seconds": 2.5143010819999745,
+      "goal_counts": null
+    },
+    {
+      "length": 2048,
+      "loss": 4.202704316826277,
+      "accuracy": 0.02034457478005865,
+      "exact": 0.0,
+      "correct": 333,
+      "count": 16368,
+      "free_samples": 2,
+      "free_accuracy": 0.01710654936461388,
+      "free_exact": 0.0,
+      "distances": {
+        "1023": [
+          333,
+          16368
+        ]
+      },
+      "seconds": 12.17772293600001,
+      "goal_counts": null
+    },
+    {
+      "length": 4096,
+      "loss": 4.22752194761007,
+      "accuracy": 0.018563751831949193,
+      "exact": 0.0,
+      "correct": 608,
+      "count": 32752,
+      "free_samples": 2,
+      "free_accuracy": 0.01880801172447484,
+      "free_exact": 0.0,
+      "distances": {
+        "2047": [
+          608,
+          32752
+        ]
+      },
+      "seconds": 30.894014822999907,
+      "goal_counts": null
+    }
+  ],
+  "alpha": [
+    [
+      [
+        0.04332169517874718,
+        0.0,
+        0.010830425657331944,
+        0.0,
+        0.0027076061815023422,
+        0.0,
+        0.0006769017199985683,
+        0.0
+      ]
+    ],
+    [
+      [
+        0.04332169517874718,
+        0.0,
+        0.010830425657331944,
+        0.0,
+        0.0027076061815023422,
+        0.0,
+        0.0006769017199985683,
+        0.0
+      ]
+    ]
+  ]
+}

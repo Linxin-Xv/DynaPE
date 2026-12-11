@@ -1,0 +1,214 @@
+{
+  "validation": {
+    "length": 256,
+    "loss": 0.6990726068615913,
+    "accuracy": 0.6875,
+    "exact": 0.6875,
+    "correct": 11,
+    "count": 16,
+    "free_samples": 0,
+    "free_accuracy": null,
+    "free_exact": null,
+    "distances": {
+      "255": [
+        11,
+        16
+      ]
+    },
+    "seconds": 0.059739944000284595,
+    "goal_counts": {
+      "violations": 5,
+      "missed": 0,
+      "false_alarms": 5
+    }
+  },
+  "test": [
+    {
+      "length": 64,
+      "loss": 0.5505186952650547,
+      "accuracy": 0.875,
+      "exact": 0.875,
+      "correct": 14,
+      "count": 16,
+      "free_samples": 0,
+      "free_accuracy": null,
+      "free_exact": null,
+      "distances": {
+        "63": [
+          14,
+          16
+        ]
+      },
+      "seconds": 0.012930400999721314,
+      "goal_counts": {
+        "violations": 8,
+        "missed": 1,
+        "false_alarms": 1
+      }
+    },
+    {
+      "length": 128,
+      "loss": 0.5806546434760094,
+      "accuracy": 0.9375,
+      "exact": 0.9375,
+      "correct": 15,
+      "count": 16,
+      "free_samples": 0,
+      "free_accuracy": null,
+      "free_exact": null,
+      "distances": {
+        "127": [
+          15,
+          16
+        ]
+      },
+      "seconds": 0.015956760999870312,
+      "goal_counts": {
+        "violations": 8,
+        "missed": 1,
+        "false_alarms": 0
+      }
+    },
+    {
+      "length": 256,
+      "loss": 0.5008687935769558,
+      "accuracy": 0.875,
+      "exact": 0.875,
+      "correct": 14,
+      "count": 16,
+      "free_samples": 0,
+      "free_accuracy": null,
+      "free_exact": null,
+      "distances": {
+        "255": [
+          14,
+          16
+        ]
+      },
+      "seconds": 0.058798231999844575,
+      "goal_counts": {
+        "violations": 10,
+        "missed": 0,
+        "false_alarms": 2
+      }
+    },
+    {
+      "length": 512,
+      "loss": 0.6738562881946564,
+      "accuracy": 0.625,
+      "exact": 0.625,
+      "correct": 10,
+      "count": 16,
+      "free_samples": 0,
+      "free_accuracy": null,
+      "free_exact": null,
+      "distances": {
+        "511": [
+          10,
+          16
+        ]
+      },
+      "seconds": 0.04120360000024448,
+      "goal_counts": {
+        "violations": 9,
+        "missed": 6,
+        "false_alarms": 0
+      }
+    },
+    {
+      "length": 1024,
+      "loss": 0.7950314581394196,
+      "accuracy": 0.4375,
+      "exact": 0.4375,
+      "correct": 7,
+      "count": 16,
+      "free_samples": 0,
+      "free_accuracy": null,
+      "free_exact": null,
+      "distances": {
+        "1023": [
+          7,
+          16
+        ]
+      },
+      "seconds": 0.11597695899990867,
+      "goal_counts": {
+        "violations": 9,
+        "missed": 9,
+        "false_alarms": 0
+      }
+    },
+    {
+      "length": 2048,
+      "loss": 0.9091662839055061,
+      "accuracy": 0.25,
+      "exact": 0.25,
+      "correct": 4,
+      "count": 16,
+      "free_samples": 0,
+      "free_accuracy": null,
+      "free_exact": null,
+      "distances": {
+        "2047": [
+          4,
+          16
+        ]
+      },
+      "seconds": 0.3576564720001443,
+      "goal_counts": {
+        "violations": 12,
+        "missed": 12,
+        "false_alarms": 0
+      }
+    },
+    {
+      "length": 4096,
+      "loss": 0.7789504006505013,
+      "accuracy": 0.4375,
+      "exact": 0.4375,
+      "correct": 7,
+      "count": 16,
+      "free_samples": 0,
+      "free_accuracy": null,
+      "free_exact": null,
+      "distances": {
+        "4095": [
+          7,
+          16
+        ]
+      },
+      "seconds": 0.9440912200002458,
+      "goal_counts": {
+        "violations": 9,
+        "missed": 9,
+        "false_alarms": 0
+      }
+    }
+  ],
+  "alpha": [
+    [
+      [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    ],
+    [
+      [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    ]
+  ]
+}
