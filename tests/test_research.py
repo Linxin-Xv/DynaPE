@@ -91,3 +91,49 @@ def test_long_cached_reference(dtype):
         attn=(logits.softmax(-1)@vals.double()).transpose(1,2).flatten(-2).float()
         h=x+block.out(attn)
         torch.testing.assert_close(out,h+block.mlp(h))
+
+
+def test_learned_rate_gradient_against_difference():
+    pe=Dynamics("learnable",1,8)
+    t=torch.arange(10)
+    x=torch.ones(1,1,10,8)
+    def scalar():
+        return pe.transform(x,t,0).square().mean()
+    grad=torch.autograd.grad(scalar(),pe.raw)[0][0,0]
+    with torch.no_grad():
+        old=pe.raw[0,0].item()
+        pe.raw[0,0]=old+.01
+        hi=scalar()
+        pe.raw[0,0]=old-.01
+        lo=scalar()
+    torch.testing.assert_close(grad,(hi-lo)/.02,atol=1e-5,rtol=.002)
+
+
+def test_xpos_matches_scale_power_and_cache_rotation():
+    torch.manual_seed(0)
+    pe=Dynamics("xpos",1,8)
+    q,k=torch.randn(2,1,1,13,8)
+    pos=torch.arange(13)
+    actual=pe.transform(q,pos,6) @ pe.transform(k,pos,6,True).transpose(-1,-2)
+    def official_form(x,sign):
+        scale=((torch.arange(0,8,2)+.4*8)/(1.4*8))**(sign*(pos[:,None]-7)/512)
+        phase=pos[:,None]/10000**(torch.arange(4)/4)
+        a,b=x[...,::2],x[...,1::2]
+        return torch.stack(((a*phase.cos()-b*phase.sin())*scale,
+                            (a*phase.sin()+b*phase.cos())*scale),-1).flatten(-2)
+    torch.testing.assert_close(actual,official_form(q,1)@official_form(k,-1).transpose(-1,-2))
+
+
+def test_loss_mask_and_matched_initialization():
+    torch.manual_seed(42)
+    a=Decoder(CFG,"rope")
+    torch.manual_seed(42)
+    b=Decoder(CFG,"learnable")
+    for name,p in a.named_parameters():
+        assert torch.equal(p,dict(b.named_parameters())[name])
+    x,y,_=batch("copy",32,4,42,"train",3)
+    logits=a(x)
+    first=F.cross_entropy(logits.flatten(0,1),y.flatten())
+    logits=logits.detach().clone()
+    logits[y==-100]=torch.randn_like(logits[y==-100])
+    torch.testing.assert_close(first,F.cross_entropy(logits.flatten(0,1),y.flatten()))

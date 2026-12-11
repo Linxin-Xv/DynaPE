@@ -1,0 +1,42 @@
+{
+  "config": {
+    "width": 32,
+    "heads": 2,
+    "layers": 2,
+    "mlp": 64,
+    "vocab": 64,
+    "length": 32,
+    "eval_lengths": [],
+    "batch": 16,
+    "eval_batches": 8,
+    "steps": 2000,
+    "lr": 0.0003,
+    "weight_decay": 0.01,
+    "clip": 1.0,
+    "pairs": 3,
+    "seeds": [
+      42
+    ],
+    "models": [
+      "rope"
+    ],
+    "tasks": [
+      "fflm",
+      "mqar",
+      "copy"
+    ],
+    "validation_interval": 250
+  },
+  "kind": "rope",
+  "task": "mqar",
+  "seed": 42,
+  "commit": "c54dc2f5d2e3c55366ecaa5f23a0151bf02b38c8",
+  "torch": "2.15.0+cpu",
+  "python": "3.12.14 (main, Aug 25 2026, 14:00:49) [Clang 22.1.3 ]",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "threads": 1,
+  "device": "cpu",
+  "precision": "fp32",
+  "parameters": 19200,
+  "pe_parameters": 0
+}
