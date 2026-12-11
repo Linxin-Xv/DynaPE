@@ -1,0 +1,53 @@
+{
+  "width": 32,
+  "heads": 2,
+  "layers": 2,
+  "mlp": 64,
+  "vocab": 64,
+  "length": 256,
+  "eval_lengths": [
+    64,
+    128,
+    256,
+    512,
+    1024,
+    2048,
+    4096
+  ],
+  "batch": 4,
+  "eval_batches": 8,
+  "steps": 500,
+  "lr": 0.0003,
+  "weight_decay": 0.01,
+  "clip": 1.0,
+  "pairs": 3,
+  "seeds": [
+    42,
+    123,
+    2026
+  ],
+  "models": [
+    "nope",
+    "sinusoidal",
+    "rope",
+    "alibi",
+    "xpos",
+    "fixed",
+    "multiscale",
+    "learnable",
+    "learnable_freq",
+    "hybrid"
+  ],
+  "tasks": [
+    "copy"
+  ],
+  "validation_interval": 0,
+  "eval_batch_size": 2,
+  "stream_prefix": "round2-",
+  "free_batches_by_length": {
+    "512": 1,
+    "1024": 1,
+    "2048": 1,
+    "4096": 1
+  }
+}

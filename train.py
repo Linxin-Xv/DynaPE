@@ -22,6 +22,8 @@ def save(path, value):
 @torch.no_grad()
 def evaluate(net,c,seed,task,split,L):
     correct = count = exact = loss = free = free_exact = 0
+    violations = missed = false_alarms = 0
+    free_samples = 0
     distances = {}
     start = time.perf_counter()
     for j in range(c["eval_batches"]):
@@ -32,13 +34,19 @@ def evaluate(net,c,seed,task,split,L):
         hit = pred==y
         loss += F.cross_entropy(logits[valid],y[valid],reduction="sum").item()
         mask = d>=0
+        if task=="goal":
+            violations += (y[mask]==1).sum().item()
+            missed += ((y[mask]==1)&(pred[mask]!=1)).sum().item()
+            false_alarms += ((y[mask]==0)&(pred[mask]==1)).sum().item()
         correct += hit[mask].sum().item()
         count += mask.sum().item()
         exact += (hit|~mask).all(1).sum().item()
         for gap in d[mask].unique().tolist():
             a,b = distances.get(gap,(0,0))
             distances[gap] = (a+hit[d==gap].sum().item(), b+(d==gap).sum().item())
-        if task in ("copy","reverse"):
+        free_batches = c.get("free_batches_by_length",{}).get(str(L),c["eval_batches"])
+        if task in ("copy","reverse") and j<free_batches:
+            free_samples += x.size(0)
             n = (L-1)//2
             out,cache = net(x[:,:n+1],return_cache=True)
             generated = []
@@ -53,9 +61,10 @@ def evaluate(net,c,seed,task,split,L):
     samples = c.get("eval_batch_size",c["batch"])*c["eval_batches"]
     return dict(length=L,loss=loss/(samples*(2*(L//2)-1) if task=="fflm_lm" else count),
                 accuracy=correct/count,exact=exact/samples,correct=correct,count=count,
-                free_accuracy=free/count if task in ("copy","reverse") else None,
-                free_exact=free_exact/samples if task in ("copy","reverse") else None,
-                distances=distances,seconds=time.perf_counter()-start)
+                free_samples=free_samples,free_accuracy=free/(free_samples*((L-1)//2)) if free_samples else None,
+                free_exact=free_exact/free_samples if free_samples else None,
+                distances=distances,seconds=time.perf_counter()-start,
+                goal_counts=dict(violations=violations,missed=missed,false_alarms=false_alarms) if task=="goal" else None)
 
 
 def run(c,kind,task,seed,root,resume):
@@ -69,7 +78,8 @@ def run(c,kind,task,seed,root,resume):
                   torch=torch.__version__,python=sys.version,platform=platform.platform(),
                   threads=torch.get_num_threads(),device="cpu",precision="fp32",
                   parameters=sum(p.numel() for p in net.parameters()),
-                  pe_parameters=sum(p.numel() for b in net.blocks for p in b.pe.parameters()))
+                  pe_parameters=sum(p.numel() for name,p in net.named_parameters()
+                                    if ".pe." in name or ".step_" in name))
     checkpoint = path/"checkpoint.pt"
     if (path/"manifest.json").exists() and json.loads((path/"manifest.json").read_text())!=config:
         raise ValueError("resume manifest mismatch")
@@ -87,11 +97,18 @@ def run(c,kind,task,seed,root,resume):
             opt.zero_grad(set_to_none=True)
             logits=net(x)
             loss=F.cross_entropy(logits.flatten(0,1),y.flatten())
-            loss.backward()
+            scale_cost = 0.
+            if kind in ("adaptive_time","adaptive_spiral"):
+                scale_cost = torch.stack([b.scale_penalty for b in net.blocks]).mean()
+                (loss+c["scale_weight"]*scale_cost).backward()
+            else:
+                loss.backward()
             norm=torch.nn.utils.clip_grad_norm_(net.parameters(),c["clip"],error_if_nonfinite=True)
             opt.step()
             logs.append(dict(update=i+1,loss=loss.item(),gradient_norm=norm.item(),
                              tokens=x.numel(),seconds=time.perf_counter()-start))
+            if kind in ("adaptive_time","adaptive_spiral"):
+                logs[-1]["scale_penalty"] = scale_cost.item()
             if (i+1)%50==0 or i+1==c["steps"]:
                 if c.get("validation_interval") and (i+1)%c["validation_interval"]==0:
                     logs[-1]["validation"] = evaluate(net,c,seed,task,"validation",c["length"])

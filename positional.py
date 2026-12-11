@@ -14,7 +14,7 @@ class Dynamics(nn.Module):
         self.register_buffer("omega", 10000 ** (-i / dim))
         half = torch.logspace(math.log10(16), math.log10(2048), len(i))
         alpha = math.log(2) / half
-        if kind in ("nope", "rope", "sinusoidal", "alibi"):
+        if kind in ("nope", "rope", "sinusoidal", "alibi", "adaptive_time"):
             alpha.zero_()
         elif kind == "xpos":
             alpha = -torch.log((i + .4 * dim) / (1.4 * dim)) / 512
@@ -26,7 +26,7 @@ class Dynamics(nn.Module):
             self.raw = nn.Parameter(torch.logit(alpha / .05).repeat(heads, 1))
             if kind == "learnable_freq":
                 self.freq_logit = nn.Parameter(torch.zeros(heads, len(i)))
-        elif kind != "multiscale":
+        elif kind not in ("multiscale","adaptive_spiral"):
             raise ValueError(kind)
         self.register_buffer("fixed_alpha", alpha)
 
@@ -40,7 +40,9 @@ class Dynamics(nn.Module):
         if self.kind in ("nope", "sinusoidal", "alibi"):
             return x
         dtype = torch.float64 if x.dtype == torch.float64 else torch.float32
-        t = (positions - center).to(dtype)[:, None]
+        t = (positions - center).to(dtype).unsqueeze(-1)
+        if positions.ndim == 2:
+            t = t.unsqueeze(1)
         angle = t * self.frequencies().reshape(-1, 1, x.shape[-1] // 2)
         exponent = t * self.rates()[:, None] * (1 if key else -1)
         scale = exponent.exp()

@@ -14,6 +14,9 @@ def batch(task,L,B,seed,split,index,vocab=64,pairs=3):
         return torch.randint(high,shape,generator=g)
     if L < 8 or vocab < 16:
         raise ValueError("length >= 8 and vocab >= 16 required")
+    if task in ("position","state","goal"):
+        from extra_tasks import generate
+        return generate(task,L,B,g,vocab)
     x = torch.zeros(B,L,dtype=torch.long)
     y = torch.full_like(x,-100)
     dist = torch.full_like(x,-1)

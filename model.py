@@ -17,15 +17,33 @@ class Block(nn.Module):
         self.out = nn.Linear(d, d)
         self.mlp = nn.Sequential(nn.LayerNorm(d), nn.Linear(d, cfg["mlp"]), nn.GELU(), nn.Linear(cfg["mlp"], d))
         self.pe = Dynamics(kind, h, d//h)
+        if kind in ("adaptive_time","adaptive_spiral"):
+            self.step_weight = nn.Parameter(torch.zeros(d))
+            self.step_bias = nn.Parameter(torch.zeros(()))
 
     def forward(self, x, start, offset, previous):
-        q, k, v = self.qkv(self.norm(x)).unflatten(-1, (3, self.heads, -1)).permute(2, 0, 3, 1, 4)
+        h = self.norm(x)
+        q, k, v = self.qkv(h).unflatten(-1, (3, self.heads, -1)).permute(2, 0, 3, 1, 4)
         if previous:
             k, v = [torch.cat((a,b), dim=2) for a,b in zip(previous,(k,v))]
         cache = k, v  # Raw keys allow a shared center to change at each decoding step.
         L = k.size(2)
         pos = torch.arange(L, device=x.device) + offset
         center = offset + L//2
+        coord = pos
+        if hasattr(self,"step_weight"):
+            steps = .5 + torch.sigmoid(h.float() @ self.step_weight + self.step_bias)
+            self.scale_penalty = (steps.mean(1)-1).square().mean()
+            new_time = steps.cumsum(1)
+            if previous:
+                coord = torch.cat((previous[2],new_time + previous[2][:,-1:]),dim=1)
+            else:
+                coord = new_time - 1
+            cache = k, v, coord
+            # Drop the common absolute offset; the relative kernel is translation invariant.
+            center = L//2
+            if L > 4096:
+                raise ValueError("adaptive time is validated up to 4096 tokens")
         # Bound the intermediate exponent at the configured maximum rate.
         if L > 4096 and self.pe.kind in ("multiscale","hybrid","learnable","learnable_freq"):
             # Relative tile implementation avoids reciprocal key overflow.
@@ -45,10 +63,10 @@ class Block(nn.Module):
                 scores.append(logits.masked_fill(gap<0,-torch.inf).softmax(-1) @ v.float())
             out = torch.cat(scores,2)
         else:
-            if L > 1400 and self.pe.kind in ("multiscale","hybrid","learnable","learnable_freq"):
+            if (L > 1400 and self.pe.kind in ("multiscale","hybrid","learnable","learnable_freq")) or (L > 900 and self.pe.kind == "adaptive_spiral"):
                 q, k = q.double(), k.double()
-            q = self.pe.transform(q,pos[start:],center)
-            k = self.pe.transform(k,pos,center,key=True)
+            q = self.pe.transform(q,coord[...,start:],center)
+            k = self.pe.transform(k,coord,center,key=True)
             mask = None
             if start or self.pe.kind == "alibi":
                 gap = pos[start:,None]-pos

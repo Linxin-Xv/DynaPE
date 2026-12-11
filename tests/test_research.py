@@ -137,3 +137,74 @@ def test_loss_mask_and_matched_initialization():
     logits=logits.detach().clone()
     logits[y==-100]=torch.randn_like(logits[y==-100])
     torch.testing.assert_close(first,F.cross_entropy(logits.flatten(0,1),y.flatten()))
+
+
+@pytest.mark.parametrize("adaptive,uniform",[("adaptive_time","rope"),("adaptive_spiral","multiscale")])
+def test_adaptive_time_unit_reduction_and_learned_cache(adaptive,uniform):
+    torch.manual_seed(19)
+    model=Decoder(CFG,adaptive)
+    torch.manual_seed(19)
+    reference=Decoder(CFG,uniform)
+    x=torch.randint(64,(3,23))
+    torch.testing.assert_close(model(x),reference(x))
+    for block in model.blocks:
+        assert block.scale_penalty.item()==0
+        with torch.no_grad():
+            block.step_weight.normal_(std=.3)
+    full,cache=model(x,return_cache=True)
+    prefix,previous=model(x[:,:8],return_cache=True)
+    suffix=model(x[:,8:],cache=previous)
+    torch.testing.assert_close(full[:,:8],prefix)
+    torch.testing.assert_close(full[:,8:],suffix)
+    for state in cache:
+        steps=state[2].diff(dim=1)
+        assert ((steps>=.5)&(steps<=1.5)).all()
+    full.square().mean().backward()
+    assert all(b.step_weight.grad.abs().sum()>0 for b in model.blocks)
+
+
+def test_paired_recall_oracles():
+    from experiments.paired_recall import probes
+    for task,gap in [("fflm",31),("mqar",None)]:
+        x,flip,noise,q,y,alt=probes(task,123,gap,0)
+        assert (alt!=y).all()
+        for inp,expected in [(x,y),(flip,alt),(noise,y)]:
+            for b in range(len(inp)):
+                for j,read in enumerate(q[b].tolist()):
+                    if task=="fflm":
+                        last=(inp[b,:read:2]==2).nonzero()[-1].item()*2+1
+                        assert read-last==gap
+                    else:
+                        key=inp[b,read]
+                        last=(inp[b,:6:2]==key).nonzero().item()*2+1
+                    assert inp[b,last]==expected[b,j]
+
+
+def test_effective_requires_passing_all_shorter_lengths():
+    from experiments.round2_summary import effective
+    lengths=[64,128,256,512]
+    assert effective(lengths,[1,.95,.8,1],.95)==128
+    assert effective(lengths,[.94,1,1,1],.95) is None
+
+
+@pytest.mark.parametrize("task",["position","state","goal"])
+def test_extension_targets(task):
+    x,y,d=batch(task,64,16,123,"test",0)
+    assert (y[:,:-1]==-100).all()
+    for b,row in enumerate(x.tolist()):
+        if task=="position":
+            marker=row[-1]-8+2
+            pos=row.index(marker)+1
+            label=row[pos]
+            assert d[b,-1]==len(row)-1-pos
+        elif task=="state":
+            label=row[0]-16
+            for op in row[1:-1]:
+                if 2<=op<=7:
+                    a,bias=divmod(op-2,3)
+                    label=((1+a)*label+bias)%17
+            label+=16
+        else:
+            predicted=row[1]-32+row[2:-1].count(3)-row[2:-1].count(2)
+            label=int(predicted+(1 if row[-1]==9 else -1)>=row[0]-16)
+        assert y[b,-1]==label
