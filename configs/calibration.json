@@ -1,0 +1,28 @@
+{
+  "width": 32,
+  "heads": 2,
+  "layers": 2,
+  "mlp": 64,
+  "vocab": 64,
+  "length": 32,
+  "eval_lengths": [],
+  "batch": 16,
+  "eval_batches": 8,
+  "steps": 2000,
+  "lr": 0.0003,
+  "weight_decay": 0.01,
+  "clip": 1.0,
+  "pairs": 3,
+  "seeds": [
+    42
+  ],
+  "models": [
+    "rope"
+  ],
+  "tasks": [
+    "fflm",
+    "mqar",
+    "copy"
+  ],
+  "validation_interval": 250
+}

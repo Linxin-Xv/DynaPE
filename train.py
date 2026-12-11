@@ -93,6 +93,8 @@ def run(c,kind,task,seed,root,resume):
             logs.append(dict(update=i+1,loss=loss.item(),gradient_norm=norm.item(),
                              tokens=x.numel(),seconds=time.perf_counter()-start))
             if (i+1)%50==0 or i+1==c["steps"]:
+                if c.get("validation_interval") and (i+1)%c["validation_interval"]==0:
+                    logs[-1]["validation"] = evaluate(net,c,seed,task,"validation",c["length"])
                 torch.save(dict(model=net.state_dict(),optimizer=opt.state_dict(),logs=logs),path/"checkpoint.tmp")
                 os.replace(path/"checkpoint.tmp",checkpoint)
                 save(path/"train.json",logs)

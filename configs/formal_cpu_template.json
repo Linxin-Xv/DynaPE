@@ -1,0 +1,47 @@
+{
+  "width": 128,
+  "heads": 4,
+  "layers": 4,
+  "mlp": 512,
+  "vocab": 256,
+  "length": 256,
+  "eval_lengths": [
+    64,
+    128,
+    256,
+    512,
+    1024,
+    2048,
+    4096
+  ],
+  "batch": 1,
+  "eval_batches": 8,
+  "steps": 5000,
+  "lr": 0.0003,
+  "weight_decay": 0.01,
+  "clip": 1.0,
+  "pairs": 3,
+  "seeds": [
+    42,
+    123,
+    2026
+  ],
+  "models": [
+    "nope",
+    "sinusoidal",
+    "rope",
+    "alibi",
+    "xpos",
+    "fixed",
+    "multiscale",
+    "learnable",
+    "learnable_freq",
+    "hybrid"
+  ],
+  "tasks": [
+    "fflm",
+    "mqar",
+    "copy"
+  ],
+  "validation_interval": 0
+}
