@@ -1,0 +1,7 @@
+results/
+__pycache__/
+*.log
+*.pt
+selection.json
+.venv/
+.env
