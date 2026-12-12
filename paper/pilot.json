@@ -1,0 +1,36 @@
+{
+  "width": 32,
+  "heads": 2,
+  "layers": 2,
+  "mlp": 64,
+  "vocab": 64,
+  "length": 32,
+  "eval_lengths": [
+    32,
+    128
+  ],
+  "batch": 4,
+  "eval_batches": 64,
+  "steps": 500,
+  "lr": 0.001,
+  "weight_decay": 0.01,
+  "clip": 1.0,
+  "pairs": 3,
+  "seeds": [
+    42,
+    123,
+    2026
+  ],
+  "models": [
+    "rope",
+    "multiscale",
+    "hybrid",
+    "low_protect",
+    "selective_decay",
+    "dual_clock"
+  ],
+  "tasks": [
+    "selective_forget"
+  ],
+  "stream_prefix": "paper/"
+}

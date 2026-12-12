@@ -1,0 +1,251 @@
+\documentclass{article}
+\usepackage{iclr2027_conference,times}
+\usepackage{amsmath,amssymb,booktabs,tikz}
+\usepackage[hidelinks]{hyperref}
+\definecolor{sea}{HTML}{007970}
+\definecolor{ink}{HTML}{263D62}
+\definecolor{rust}{HTML}{B54522}
+\iclrfinalcopy
+\title{DynaPE: Separating rotation and decay in\\ Transformer positional encoding}
+\author{Anonymous authors}
+\newcommand{\R}{\mathbb R}
+\newcommand{\norm}[1]{\lVert #1\rVert}
+\begin{document}
+\maketitle
+\lhead{DynaPE \quad / \quad Research preprint}
+\begin{abstract}
+A rotary attention head can use the same token count to determine both angular displacement and attenuation. What changes if these two quantities evolve independently? We derive a relative attention kernel with two content-dependent clocks per head. Its query and key transforms factor exactly, and its contraction can be bounded independently of phase. Two limits matter for memory: attenuation can increase the softmax weight of a negative score, and a shared clock cannot selectively attenuate one of two earlier writes in the same plane. We examine fixed-distance copying and run a three-seed experiment that separates erasure, replacement and retention. The results expose how a model can answer deletion queries while failing to recover stored values. We release the generators, training configuration and disaggregated counts.
+\end{abstract}
+
+\section{Introduction}
+Suppose a sequence writes two values, updates one key and then queries both. A useful model should revise only the affected binding. A positional mechanism can change how strongly the query interacts with earlier tokens, but the operation acts on an entire interval. This distinction motivates our question: what kind of forgetting can a position-dependent transformation implement on its own?
+
+Rotary embeddings \citep{rope} encode relative position as a phase difference. Reciprocal query and key scaling in xPos \citep{xpos} adds a distance-dependent envelope. DynaPE treats these as two commuting operations. A head can advance the phase through a stretch of filler while accumulating little decay. It can also reserve a subset of its frequency planes for interactions of constant amplitude.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[x=1.22cm,y=.39cm,font=\small]
+\fill[sea!7] (.5,-.4) rectangle (3.5,6.6);
+\foreach \x/\n in {0/Write,1/Filler,2/Filler,3/Filler,4/Update,5/Read}{
+\draw[black!14] (\x,0)--(\x,6.4);
+\node[below] at (\x,-.4){\n};}
+\draw[->] (0,0)--(5.5,0);
+\draw[->] (0,0)--(0,6.5);
+\foreach \y in {0,2,4,6}\node[left] at (0,\y){\y};
+\draw[ink,very thick] (0,0)--(5,5);
+\draw[sea,very thick] (0,0)--(3,.6)--(4,2.4)--(5,3.4);
+\foreach \x/\y in {0/0,1/.2,2/.4,3/.6,4/2.4,5/3.4}{
+\fill[ink] (\x,\x) circle (1.7pt);
+\fill[sea] (\x,\y) rectangle ++(.07,.20);}
+\node[right,ink] at (5.1,5){Rotation $r$};
+\node[right,sea] at (5.1,3.4){Decay $u$};
+\node[sea] at (2,5.3){Slow decay};
+\end{tikzpicture}
+\caption{Two clocks on one sequence. The illustrated increments are prescribed. Across three filler tokens the phase clock advances by 3 and the decay clock by 0.6. A plane with half-life $H$ retains an amplitude factor $2^{-0.6/H}$ over that interval.}
+\label{fig:clock}
+\end{figure}
+
+We first derive the kernel and its limitations. We then test whether the training signals used in small synthetic benchmarks distinguish retrieval from simpler strategies. Our empirical claims are confined to these benchmarks.
+\clearpage
+\section{A relative kernel with two clocks}
+Consider one causal head of even width $d$. Split each query and key into $p=d/2$ adjacent planes indexed by $i=0,\ldots,p-1$. Let $J=\left(\begin{smallmatrix}0&-1\\1&0\end{smallmatrix}\right)$ and $R(\theta)=I\cos\theta+J\sin\theta$. Since $J^2=-I$ and $I$ commutes with $J$, a constant generator $G_i=-\alpha_i I+\omega_i J$ gives
+\begin{equation}
+ \exp(tG_i)=e^{-\alpha_i t}R(\omega_i t).
+\end{equation}
+For two nondecreasing coordinates $r_t,u_t$ define $P_i(t)=e^{-\alpha_i u_t}R(\omega_i r_t)$. This equals the product of successive exponentials with generators $-\alpha_i\Delta u_j I+\omega_i\Delta r_j J$ when both clocks start at zero. Commutation removes the need for a time-ordered matrix computation.
+
+\paragraph{Proposition 1 (relative factorization).}
+For any query position $m\ge n$, transform the query by $P_i(m)$ and the key by $P_i(n)^{-T}$. Writing $U=u_m-u_n$ and $D=r_m-r_n$, the per-plane bilinear operator is
+\begin{align}
+ B_i(m,n)&=P_i(m)^T P_i(n)^{-T}\nonumber\\
+ &= e^{-\alpha_i u_m}R(-\omega_i r_m)e^{\alpha_i u_n}R(\omega_i r_n)
+ =e^{-\alpha_i U}R(-\omega_i D). \label{eq:B}\\
+ s_{mn}&=d^{-1/2}\sum_i q_{m,i}^T B_i(m,n) k_{n,i}. \label{eq:s}
+\end{align}
+The second line follows from orthogonality and composition of planar rotations. Subtracting common origins from either clock cancels exactly. For adaptive clocks the differences depend on the intervening states, so equal token gaps can produce different operators.
+
+\paragraph{Parameterization.}
+For a pre-normalized token state $h_j\in\R^w$, each layer and head has its own vectors $a,b$ and scalar offsets $a_0,b_0$. With $\sigma$ the logistic function, Dual-Clock uses
+\begin{equation}
+ u_t=\sum_{j=1}^t 2\sigma(a^Th_j+a_0),\qquad
+ r_t=\sum_{j=1}^t [1+\tfrac12\tanh(b^Th_j+b_0)]. \label{eq:clocks}
+\end{equation}
+Both increments are positive. All gate parameters start at zero, recovering $u_t=r_t=t$. Selective-Decay fixes $r_t=t$. The clocks are shared across planes within a head. For $p>1$ we use $\omega_i=10000^{-2i/d}$ and $\alpha_i=\log(2)/H_i$ with $H_i=16(2048/16)^{i/(p-1)}$.
+\begin{table}[h]
+\centering
+\caption{Controlled variants. The plane index increases as frequency decreases. The last column counts extra scalar parameters per layer for $A$ heads.}
+\begin{tabular}{llllr}
+\toprule
+Variant & Planes with $\alpha_i=0$ & $r$ & $u$ & Extra\\
+\midrule
+RoPE & All & Fixed & Fixed & 0\\
+MultiScale & None & Fixed & Fixed & 0\\
+Hybrid & Odd indices & Fixed & Fixed & 0\\
+Low-Protect & $i\ge\lceil p/2\rceil$ & Fixed & Fixed & 0\\
+Selective-Decay & None & Fixed & Learned & $A(w+1)$\\
+Dual-Clock & None & Learned & Learned & $2A(w+1)$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Low-Protect changes which channels retain amplitude. The protected planes still rotate, so an individual query--key dot product can cross zero. Comparing Hybrid with Low-Protect also changes the remaining half-lives, a confound for any claim about frequency alone.
+\clearpage
+\section{What does decay control?}
+\paragraph{Proposition 2 (contraction and its limit).}
+Fix the input states and suppose $\alpha_i\ge0$. Both singular values of $B_i$ equal $e^{-\alpha_i U}$, since $B_i^TB_i=e^{-2\alpha_i U}I$. The direct sum therefore has operator norm $\exp(-U\min_i\alpha_i)$. Applying Cauchy--Schwarz to each plane gives
+\begin{equation}
+ |s_{mn}|\le d^{-1/2}\sum_i 2^{-U/H_i}\norm{q_{m,i}}_2\norm{k_{n,i}}_2,
+ \qquad H_i=\infty\ \text{when }\alpha_i=0.
+\end{equation}
+A protected plane gives the full operator norm one. Conversely, strictly positive rates give no uniform exponential bound in \emph{token count} over all gate parameters: for any finite gap, taking $a=0$ and $a_0\to-\infty$ makes $U$ arbitrarily small. These statements concern the positional map at fixed states and do not bound gradients through the gates.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\footnotesize,x=1cm,y=1cm]
+\foreach \offset/\lab in {0/{(a) Relative amplitude},5.65/{(b) Probability of one key}}{
+\begin{scope}[xshift=\offset cm]
+\node[anchor=west,ink] at (-.35,2.95){\bfseries \lab};
+\foreach \v/\s in {0/0,1.2/0.5,2.4/1}{
+\draw[black!14] (0,\v)--(4.5,\v);
+\node[left] at (0,\v){\s};}
+\draw[black!55] (0,2.5)--(0,0)--(4.5,0);
+\end{scope}}
+\foreach \x/\l in {0/0,1.1/32,2.2/64,3.3/96,4.4/128}
+\node[below] at (\x,0){\l};
+\draw[ink,thick,dashed] (0,2.4)--(4.4,2.4);
+\draw[sea,very thick,domain=0:4.4] plot (\x,{2.4*exp(-ln(2)*\x/2.2)});
+\draw[rust,very thick,domain=0:4.4] plot (\x,{2.4*exp(-ln(2)*\x/.55)});
+\node[ink] at (3.4,2.13){Protected};
+\node[sea] at (3.4,1.22){$H=64$};
+\node[rust] at (2,.5){$H=16$};
+\node at (2.2,-.68){Elapsed decay time $U$};
+\begin{scope}[xshift=5.65cm]
+\foreach \v in {0,1,2,3,4}\node[below] at (1.1*\v,0){\v};
+\foreach \s/\c in {3/sea,-3/rust}{
+\draw[\c,very thick,domain=0:4.4] plot (\x,{2.4/(1+exp(-\s*exp(-ln(2)*\x/1.1)))});}
+\node[sea] at (1.15,2.29){$z=+3$};
+\node[rust] at (1.15,.22){$z=-3$};
+\node at (2.2,-.68){Elapsed half-lives $U/H$};
+\end{scope}
+\end{tikzpicture}
+\caption{Analytic curves. Left: the singular value of a plane. Right: the softmax probability $\sigma(z\,2^{-U/H})$ against a competitor with score zero. Negative scores approach zero from below, increasing the probability of that key.}
+\end{figure}
+
+\paragraph{Softmax.}
+Let one logit equal $\lambda z$ with competing exponential mass $C>0$ fixed. Differentiating $p=e^{\lambda z}/(e^{\lambda z}+C)$ with $\lambda=e^{-\alpha U}$ yields
+\begin{equation}
+ \frac{\partial p}{\partial U}=-\alpha\lambda z\,p(1-p).
+\end{equation}
+The sign depends on $z$. In contrast, an additive distance penalty $z-\alpha U$ gives derivative $-\alpha p(1-p)$ under the same conditions. This distinction matters when comparing with additive biases such as ALiBi \citep{alibi}. A real gate may affect many keys at once.
+
+For a fixed query $m$, let $p_n$ denote the softmax weight and $s_{ni}$ the contribution of plane $i$ to its score, including the normalization in Eq.~\eqref{eq:s}. Perturb only the increment $\Delta u_j$ for $j\le m$. The interval for key $n$ includes $j$ exactly when $n<j$. Thus the full softmax derivative is
+\[
+ g_n=-\mathbf{1}_{n<j}\sum_i\alpha_i s_{ni},\qquad
+ \frac{\partial p_n}{\partial\Delta u_j}
+ =p_n\left(g_n-\sum_{\ell\le m}p_\ell g_\ell\right).
+\]
+Even a later key with $g_n=0$ can gain or lose probability through normalization.
+
+\paragraph{A shared gate cannot address an individual old key.}
+For two writes $n_1<n_2<j\le m$, increase the decay increment at $j$ by $\delta$ while holding rotation and content fixed. Both $B_i(m,n_1)$ and $B_i(m,n_2)$ acquire the same factor $e^{-\alpha_i\delta}$. Their norm ratio is invariant. Thus selective overwriting requires another mechanism, such as content-dependent routing across heads or reading a later update. This argument leaves open what a multilayer decoder can learn.
+
+\clearpage
+\section{Experiments}
+\subsection{Which source does a fixed-length copier follow?}
+We reanalyze an earlier experiment from the DynaPE repository. A two-layer decoder of width 32 with two heads trained for 500 updates on length-256 Copy. Each answer lies 127 tokens after its source in the shifted prediction format. At test length 512 the first query is at index 255; its correct source is at index 0, but the training lag points to index 128. Editing the two candidate positions separately tests which symbol the model follows. A trial counts only if both the original and the edited predictions equal the corresponding symbol at the tested position.
+
+\begin{table}[h]
+\centering
+\caption{Archived Copy results. Training-length scores are mean free-running token accuracy. At length 512 each edit column pools 64 first-token trials per seed across three seeds.}
+\begin{tabular}{lrrr}
+\toprule
+Model & Accuracy at 256 & Follows source & Follows lag 127\\
+\midrule
+RoPE & 99.39\% & 0/192 & 128/192\\
+xPos & 99.29\% & 0/192 & 185/192\\
+MultiScale & 14.34\% & 0/192 & 7/192\\
+Hybrid & 88.98\% & 0/192 & 53/192\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The high RoPE score at 256 coexists with strong sensitivity to the wrong symbol at 512. Low lag sensitivity alone is inconclusive: MultiScale also rarely fits the training format. The intervention was designed after observing poor transfer and covers only the first output. We therefore use a separate task to study updates to memory.
+
+\subsection{Three-key update experiment}
+Each sequence begins with three write triples in random key order. Keys come from a fixed set of three. Four distinct values are drawn without replacement from 56 symbols. Three initialize the keys. A uniformly chosen key then receives either the fourth value or an explicit null symbol with equal probability. We place this update uniformly among valid positions between the initial writes and the final three read pairs. Unused positions contain a filler token. Reads query all keys in an independently shuffled order. The model predicts the current value at each read key, without receiving earlier answers. The vocabulary contains 64 symbols.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\small]
+\foreach \x/\s/\c in {0/{A\,7}/ink,1.3/{B\,4}/ink,2.6/{C\,2}/ink,5/{B\,9}/rust,7.35/{C?}/sea,8.65/{B?}/rust,9.95/{A?}/sea}{
+\node[draw=\c,fill=\c!6,text=\c,rounded corners=2pt,minimum width=1.1cm,minimum height=.56cm] at (\x,0){\s};}
+\foreach \x in {3.8,6.2}\node at (\x,0){$\cdots$};
+\node[ink] at (1.3,.62){Initial writes};
+\node[rust] at (5,.62){Rewrite};
+\node[ink] at (8.65,.62){Reads};
+\foreach \x/\v/\c in {7.35/2/sea,8.65/9/rust,9.95/7/sea}{
+\draw[->,\c] (\x,-.32)--(\x,-.63);
+\node[\c] at (\x,-.87){\v};}
+\draw[->,rust] (1.3,-.32) .. controls (1.3,-1.05) and (5,-1.05) .. (5,-.32);
+\end{tikzpicture}
+\caption{Example with symbolic labels. Updating B changes one answer. A predictor that repeats 9 for every read gets exactly one of three queries right. The same holds for a null update.}
+\end{figure}
+
+\paragraph{Baselines.}
+Always predicting null achieves $1/6$ in expectation. Repeating the update payload achieves exactly $1/3$ by construction, since it is unique among the three answers. This second baseline can be implemented without binding a key to a value. Even exceeding it would require further interventions to establish a particular retrieval mechanism.
+\clearpage
+\section{Results and interpretation}
+We train each variant from scratch for 500 AdamW updates (learning rate $10^{-3}$, weight decay 0.01, gradient clipping at norm 1, batch size 4, length 32). The pre-norm decoder has two layers, two heads, width 32, GELU feed-forward width 64 and tied embeddings. Cross-entropy is evaluated only at reads. Seeds 42, 123 and 2026 pair initialization and examples across variants. Each test length uses 256 sequences per seed, with three correlated queries per sequence. Length 128 adds filler while preserving the number of writes and reads.
+
+\begin{table}[h]
+\centering
+\caption{Test accuracy (\%). Overall columns give means and sample standard deviations across training seeds. The final three columns are means of per-seed conditional accuracies at length 128. Erase and rewrite each affect one key on roughly half of sequences.}
+\small
+\begin{tabular}{lrrrrr}
+\toprule
+ & \multicolumn{2}{c}{All queries} & \multicolumn{3}{c}{Length 128 by operation}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-6}
+Model & 32 & 128 & Erase & Rewrite & Retain\\
+\midrule
+\input{rows.tex}
+Repeat update & 33.33 & 33.33 & 100.00 & 100.00 & 0.00\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{A common failure across encodings.}
+Every variant falls below the update-only rule even at training length. The six mean accuracies at length 32 span just 0.22 percentage points. At length 128, Dual-Clock reaches 67.08\% on erased keys but only 6.13\% on rewritten keys and 7.10\% on unchanged keys. Erasure has a single target shared across examples, whereas replacement requires identifying a particular value. Consequently a high deletion score alone offers little evidence for selective memory.
+
+\paragraph{What do the models predict?}
+We replayed all 18 checkpoints on both test streams and verified each total correct count. Pooled over the six models and three seeds, 57.47\% of length-32 predictions matched the update payload, and 48.93\% were null. At length 128 the corresponding fractions were 34.98\% and 32.15\%. The two events overlap on erase trials. These are descriptive prediction frequencies; they cannot identify the internal rule or establish that a given attention head copied a token.
+
+\paragraph{Limits of inference.}
+The results give no reliable ranking of encodings. The small budget may limit optimization, and three training seeds provide little precision. The longer sequence changes both the initial-write distances and the distribution of update locations. An explicit null token tests state readout and cannot establish removal of the prior value from hidden representations. No natural-language perplexity or long-context deployment claim follows from these data.
+
+\section{Conclusion}
+Two clocks give independent control over phase and amplitude while retaining an exact query--key factorization. The algebra also explains why suppressing an interval need not isolate one stale binding. In our experiment, the strongest diagnostic is the gap between predicting a common null symbol and retrieving a replacement value. A useful next test is to hold the update payload fixed and swap the updated key, requiring both affected answers to change correctly before interpreting the learned clocks.
+\clearpage
+\section*{Related work}
+The fixed-clock model inherits the rotary structure of \citet{rope} and the reciprocal scaling principle of \citet{xpos}. Our comparison concerns the allocation of zero rates and the use of distinct learned coordinates. Input-dependent dynamics also appear in selective state space models \citep{mamba}. Here the learned increments parameterize a pairwise attention score, with no recurrent compression of the value sequence. Forgetting Transformer \citep{forget} applies forgetting to unnormalized attention weights. Equation (6) explains why scaling a signed inner product has different effects. Synthetic length generalization depends on the task and training distribution \citep{length}; our copy intervention examines one particular shortcut.
+
+\section*{Reproducibility}
+The public repository is \url{https://github.com/Linxin-Xv/DynaPE}. The pilot uses model and generator revision \texttt{af3af75}, Python 3.12 and PyTorch 2.15 on CPU with one training thread. The accompanying \texttt{paper/pilot.json} specifies this experiment separately from the larger screening configuration. The files \texttt{counts.csv} and \texttt{probe.csv} give seed-level counts. Archived copy statistics come from \texttt{accuracy\_by\_seed\_group.csv} and \texttt{copy\_lag.csv} in \texttt{figures/suite/}. The latter distinguishes paired correctness from merely changing a prediction.
+
+\paragraph{Numerical considerations.}
+The relative map contracts even when the inverse key transform is large. Centering $u$ at the midpoint of its observed range bounds each scaling factor by $\exp(\alpha_i(u_L-u_1)/2)$. Equation~\eqref{eq:clocks} bounds the exponent by $(L-1)\log(2)/16$ for the shortest half-life. At $L=4096$ this upper bound exceeds the log of the largest finite FP32 number. The dynamic implementations use FP64 transforms and attention beyond 700 tokens and cap length at 4096. The pilot never enters this branch. A changing center requires transforming cached raw keys again. Per-head clock storage is linear in length, and dense attention retains quadratic work during full-sequence training.
+
+\begin{thebibliography}{9}
+\bibitem[Gu \& Dao(2023)]{mamba}
+Albert Gu and Tri Dao. Mamba: Linear-time sequence modeling with selective state spaces. \emph{arXiv:2312.00752}, 2023.
+\bibitem[Kazemnejad et~al.(2023)]{length}
+Amirhossein Kazemnejad et al. The impact of positional encoding on length generalization in transformers. \emph{NeurIPS}, 2023.
+\bibitem[Press et~al.(2022)]{alibi}
+Ofir Press, Noah A. Smith, and Mike Lewis. Train short, test long: Attention with linear biases enables input length extrapolation. \emph{ICLR}, 2022.
+\bibitem[Sun et~al.(2023)]{xpos}
+Yutao Sun et al. A length-extrapolatable transformer. \emph{ACL}, 2023. \url{https://aclanthology.org/2023.acl-long.816/}
+\bibitem[Su et~al.(2021)]{rope}
+Jianlin Su et al. RoFormer: Enhanced transformer with rotary position embedding. \emph{arXiv:2104.09864}, 2021.
+\bibitem[Lin et~al.(2025)]{forget}
+Zhixuan Lin, Evgenii Nikishin, Xu Owen He, and Aaron Courville. Forgetting Transformer: Softmax attention with a forget gate. \emph{arXiv:2503.02130}, 2025.
+\end{thebibliography}
+\end{document}
