@@ -20,13 +20,15 @@ class Dynamics(nn.Module):
             alpha = -torch.log((i + .4 * dim) / (1.4 * dim)) / 512
         elif kind == "fixed":
             alpha.fill_(math.log(2) / 128)
+        elif kind == "low_protect":
+            alpha[(len(i)+1)//2:] = 0
         elif kind == "hybrid":
             alpha[1::2] = 0
         elif kind in ("learnable", "learnable_freq"):
             self.raw = nn.Parameter(torch.logit(alpha / .05).repeat(heads, 1))
             if kind == "learnable_freq":
                 self.freq_logit = nn.Parameter(torch.zeros(heads, len(i)))
-        elif kind not in ("multiscale","adaptive_spiral","matrix_block"):
+        elif kind not in ("multiscale","adaptive_spiral","matrix_block","selective_decay","dual_clock"):
             raise ValueError(kind)
         self.register_buffer("fixed_alpha", alpha)
 
@@ -36,7 +38,7 @@ class Dynamics(nn.Module):
     def frequencies(self):
         return self.omega * (2 * self.freq_logit.sigmoid() if hasattr(self, "freq_logit") else 1)
 
-    def transform(self, x, positions, center, key=False):
+    def transform(self, x, positions, center, key=False, decay=None):
         if self.kind in ("nope", "sinusoidal", "alibi"):
             return x
         dtype = torch.float64 if x.dtype == torch.float64 else torch.float32
@@ -44,7 +46,8 @@ class Dynamics(nn.Module):
         if positions.ndim == 2:
             t = t.unsqueeze(1)
         angle = t * self.frequencies().reshape(-1, 1, x.shape[-1] // 2)
-        exponent = t * self.rates()[:, None] * (1 if key else -1)
+        dt = t if decay is None else decay.to(dtype).unsqueeze(-1)
+        exponent = dt * self.rates()[:, None] * (1 if key else -1)
         scale = exponent.exp()
         a, b = x.to(dtype).unflatten(-1, (-1, 2)).unbind(-1)
         if self.kind=="matrix_block":

@@ -23,8 +23,9 @@ def save(path, value):
 def evaluate(net,c,seed,task,split,L):
     correct = count = exact = loss = free = free_exact = 0
     violations = missed = false_alarms = 0
-    free_samples = 0
+    free_samples = free_tokens = 0
     distances = {}
+    memory = {}
     start = time.perf_counter()
     for j in range(c["eval_batches"]):
         x,y,d = batch(task,L,c.get("eval_batch_size",c["batch"]),seed,c.get("stream_prefix","")+split,j,c["vocab"],c["pairs"])
@@ -34,6 +35,11 @@ def evaluate(net,c,seed,task,split,L):
         hit = pred==y
         loss += F.cross_entropy(logits[valid],y[valid],reduction="sum").item()
         mask = d>=0
+        if task == "selective_forget":
+            from round3_tasks import memory_masks
+            for name, group in memory_masks(x, c["pairs"]).items():
+                a, b = memory.get(name, (0, 0))
+                memory[name] = (a + hit[group].sum().item(), b + group.sum().item())
         if task=="goal":
             violations += (y[mask]==1).sum().item()
             missed += ((y[mask]==1)&(pred[mask]!=1)).sum().item()
@@ -45,24 +51,28 @@ def evaluate(net,c,seed,task,split,L):
             a,b = distances.get(gap,(0,0))
             distances[gap] = (a+hit[d==gap].sum().item(), b+(d==gap).sum().item())
         free_batches = c.get("free_batches_by_length",{}).get(str(L),c["eval_batches"])
-        if task in ("copy","reverse") and j<free_batches:
+        if task in ("copy","reverse","variable_copy") and j<free_batches:
             free_samples += x.size(0)
-            n = (L-1)//2
-            out,cache = net(x[:,:n+1],return_cache=True)
+            targets = mask[0].nonzero().flatten()
+            n = len(targets)
+            first = targets[0].item()
+            free_tokens += n * x.size(0)
+            out,cache = net(x[:,:first+1],return_cache=True)
             generated = []
             for k in range(n):
                 token = out[:,-1:].argmax(-1)
                 generated.append(token)
                 if k+1<n:
                     out,cache = net(token,cache=cache,return_cache=True)
-            hits = torch.cat(generated,1)==y[:,n:2*n]
+            hits = torch.cat(generated,1)==y[:,first:first+n]
             free += hits.sum().item()
             free_exact += hits.all(1).sum().item()
     samples = c.get("eval_batch_size",c["batch"])*c["eval_batches"]
     return dict(length=L,loss=loss/(samples*(2*(L//2)-1) if task=="fflm_lm" else count),
                 accuracy=correct/count,exact=exact/samples,correct=correct,count=count,
-                free_samples=free_samples,free_accuracy=free/(free_samples*((L-1)//2)) if free_samples else None,
+                free_samples=free_samples,free_accuracy=free/free_tokens if free_samples else None,
                 free_exact=free_exact/free_samples if free_samples else None,
+                **({"memory_counts": memory} if memory else {}),
                 distances=distances,seconds=time.perf_counter()-start,
                 goal_counts=dict(violations=violations,missed=missed,false_alarms=false_alarms) if task=="goal" else None)
 

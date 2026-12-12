@@ -21,6 +21,11 @@ class Block(nn.Module):
             self.step_weight = nn.Parameter(torch.zeros(d))
             self.step_bias = nn.Parameter(torch.zeros(()))
 
+        if kind in ("selective_decay", "dual_clock"):
+            clocks = 2 if kind == "dual_clock" else 1
+            self.step_gates = nn.Parameter(torch.zeros(clocks, h, d))
+            self.step_offsets = nn.Parameter(torch.zeros(clocks, h))
+
     def forward(self, x, start, offset, previous):
         h = self.norm(x)
         q, k, v = self.qkv(h).unflatten(-1, (3, self.heads, -1)).permute(2, 0, 3, 1, 4)
@@ -31,6 +36,24 @@ class Block(nn.Module):
         pos = torch.arange(L, device=x.device) + offset
         center = offset + L//2
         coord = pos
+        decay = None
+        if hasattr(self, "step_gates"):
+            if L > 4096:
+                raise ValueError("per-head clocks support up to 4096 tokens")
+            gates = torch.einsum("btd,chd->cbht", h.float(), self.step_gates)
+            gates = gates + self.step_offsets[:, None, :, None]
+            steps = [2 * gates[0].sigmoid()]
+            if self.pe.kind == "dual_clock":
+                steps.append(1 + .5 * gates[1].tanh())
+            times = torch.stack(steps).cumsum(-1)
+            if previous:
+                old = previous[2]
+                times = torch.cat((old, times + old[..., -1:]), dim=-1)
+            cache = k, v, times
+            # Center both Q and K with the same origin, including cached keys.
+            decay = times[0] - (times[0, ..., :1] + times[0, ..., -1:]) / 2
+            if len(steps) == 2:
+                coord, center = times[1], L // 2 + 1
         if hasattr(self,"step_weight"):
             steps = .5 + torch.sigmoid(h.float() @ self.step_weight + self.step_bias)
             self.scale_penalty = (steps.mean(1)-1).square().mean()
@@ -47,7 +70,7 @@ class Block(nn.Module):
         if L>4096 and self.pe.kind=="matrix_block":
             raise ValueError("matrix blocks are validated up to length 4096")
         # Bound the intermediate exponent at the configured maximum rate.
-        if L > 4096 and self.pe.kind in ("multiscale","hybrid","learnable","learnable_freq"):
+        if L > 4096 and self.pe.kind in ("multiscale","low_protect","hybrid","learnable","learnable_freq"):
             # Relative tile implementation avoids reciprocal key overflow.
             scores = []
             for s in range(0,q.size(2),16):
@@ -65,10 +88,10 @@ class Block(nn.Module):
                 scores.append(logits.masked_fill(gap<0,-torch.inf).softmax(-1) @ v.float())
             out = torch.cat(scores,2)
         else:
-            if (L > 1400 and self.pe.kind in ("multiscale","hybrid","learnable","learnable_freq","matrix_block")) or (L > 900 and self.pe.kind == "adaptive_spiral"):
+            if (decay is not None and L > 700) or (L > 1400 and self.pe.kind in ("multiscale","low_protect","hybrid","learnable","learnable_freq","matrix_block")) or (L > 900 and self.pe.kind == "adaptive_spiral"):
                 q, k = q.double(), k.double()
-            q = self.pe.transform(q,coord[...,start:],center)
-            k = self.pe.transform(k,coord,center,key=True)
+            q = self.pe.transform(q,coord[...,start:],center, decay=None if decay is None else decay[..., start:])
+            k = self.pe.transform(k,coord,center,key=True, decay=decay)
             mask = None
             if start or self.pe.kind == "alibi":
                 gap = pos[start:,None]-pos

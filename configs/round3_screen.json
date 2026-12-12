@@ -1,0 +1,43 @@
+{
+  "width": 64,
+  "heads": 4,
+  "layers": 2,
+  "mlp": 128,
+  "vocab": 64,
+  "length": 128,
+  "eval_lengths": [
+    64,
+    128,
+    256,
+    512
+  ],
+  "batch": 8,
+  "eval_batches": 32,
+  "steps": 2000,
+  "lr": 0.0003,
+  "weight_decay": 0.01,
+  "clip": 1.0,
+  "pairs": 3,
+  "seeds": [
+    42
+  ],
+  "models": [
+    "rope",
+    "multiscale",
+    "hybrid",
+    "low_protect",
+    "selective_decay",
+    "dual_clock"
+  ],
+  "tasks": [
+    "variable_copy",
+    "controlled_mqar",
+    "selective_forget"
+  ],
+  "stream_prefix": "round3/",
+  "validation_interval": 500,
+  "free_batches_by_length": {
+    "256": 8,
+    "512": 4
+  }
+}

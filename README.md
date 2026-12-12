@@ -23,3 +23,19 @@ train.py 按任务、模型、种子依次运行，默认拒绝覆盖同名目�
 模型采用 Pre-Norm、GELU、共享嵌入与输出权重、因果 SDPA、恒定学习率。相同长度的密集批次使用尾部占位，所有被评分位置均在占位之前。当前接口不接收任意 padding mask。fflm 为最终 READ 监督，fflm_lm 为交错指令/位的语言建模变体，包括中间 READ 和下一 token 损失；后者的生成概率及起止条件尚未与论文原始设置做分布对照。mqar 的零填充位置属于有效上下文。Copy/Reverse 的训练长度计入提示、输入、全部答案与末尾占位，解码评估只输入源序列和分隔符。
 
 results/smoke 保存全部 15 个独立训练记录，results/calibration 保存仅验证集的额外收敛检查。metrics.json 中 distances 的每项是正确数和查询数。训练步时间含在线数据生成、前反向和优化器更新。测试时间含数据生成和指标计算。配置中的 formal_cpu_template 是未执行的长序列模板，batch=1 仅作内存保守起点，正式比较前须重新测量吞吐量并确定有效 batch。
+
+## 第三轮训练
+
+```bash
+python -m pytest -q
+python train.py --config configs/round3_smoke.json --output results/round3-smoke
+python train.py --config configs/round3_screen.json --output results/round3-screen
+```
+
+两份配置均使用种子 42，覆盖 6 种编码 × 3 个任务。smoke 每组 3 步，只检查流程。screen 每组 2000 步，训练长度上限 128，测试 64、128、256、512。每个长度评估 256 条序列，Copy 自由生成在 256 和 512 分别取前 64 和 32 条。中断后在原命令追加 `--resume`。单种子筛选只适合探索，先检查训练长度的验证表现，再用独立种子复核外推。
+
+以 rope、multiscale、hybrid 为对照。low_protect 将低频一半平面的耗散率置零。selective_decay 为每层每头学习耗散步长 2 sigmoid(W h+b)，保持原始旋转位置。dual_clock 另学旋转步长 1+0.5 tanh(U h+c)。两种动态模型均从 multiscale 初始化，头内共享时钟，未加均值约束。缓存保留原始键和值及累计时间。动态模型长度上限 4096，超过 700 时用双精度变换与注意力。
+
+- variable_copy 每批独立抽取源长度和间隔，分别均匀取 1～M 和 0～M，M 为 (L−2)/3 向下取整。L 包含尾部占位。自由生成只输入源、分隔符、间隔和复制指令。不同 L 会同时改变源长和间隔分布。
+- controlled_mqar 使用独立键值词表，随机重排写入与查询顺序，每键查询一次。固定 pairs，增加 L 只增加中间空位。
+- selective_forget 在写入后随机重写或擦除一个键，然后查询所有键。metrics.json 中 memory_counts 的 rewrite、erase、retained 各为 [正确数, 查询数]，分母为零时该项不可估计。擦除事件显式包含 NULL 值，测量最新状态读取，不能单独证明旧信息已从内部表征消失。

@@ -14,6 +14,9 @@ def batch(task,L,B,seed,split,index,vocab=64,pairs=3):
         return torch.randint(high,shape,generator=g)
     if L < 8 or vocab < 16:
         raise ValueError("length >= 8 and vocab >= 16 required")
+    if task in ("variable_copy", "controlled_mqar", "selective_forget"):
+        from round3_tasks import generate
+        return generate(task, L, B, g, vocab, pairs)
     if task in ("position","state","goal"):
         from extra_tasks import generate
         return generate(task,L,B,g,vocab)
