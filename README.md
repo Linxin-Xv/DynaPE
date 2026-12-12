@@ -32,7 +32,11 @@ results/smoke 保存全部 15 个独立训练记录，results/calibration 保存
 python train.py --output results/round3-full --threads 4
 ```
 
-当前训练使用 CPU。可按本机调整线程数，默认 1。续训时保持线程数、配置、提交和输出目录一致，追加 `--resume`。旧的小模型检查点与完整尺寸不兼容。要调整批量或实验组合，可复制完整配置并通过 `--config` 指定，使用新的输出目录。
+训练和独立评估默认使用 `--device auto`，优先选择 CUDA，不可用时自动使用 CPU。启动训练时会显示设备。请按 [PyTorch 官方安装指南](https://pytorch.org/get-started/locally/) 安装匹配 NVIDIA 驱动的 CUDA 版 PyTorch，CPU 版无法调用 GPU。可运行 `python -c "import torch; print(torch.__version__, torch.version.cuda, torch.cuda.is_available())"` 检查，最后一项应为 True。
+
+可用 `--device cpu` 强制使用 CPU，或用 `--device cuda` 在 CUDA 不可用时直接报错。自动选择只发生在启动时，显存不足不会静默切换设备。续训支持同一环境内切换设备，manifest 会记录此前设备，数值结果可能略有差异。
+
+可按本机调整线程数，默认 1。续训时保持线程数、配置、提交和输出目录一致，追加 `--resume`。旧的小模型检查点与完整尺寸不兼容。要调整批量或实验组合，可复制完整配置并通过 `--config` 指定，使用新的输出目录。
 
 ### 复现之前的小规模实验
 

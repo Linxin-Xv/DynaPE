@@ -13,6 +13,14 @@ from benchmarks import batch
 from model import Decoder
 
 
+def resolve_device(request="auto"):
+    if request == "auto":
+        request = "cuda" if torch.cuda.is_available() else "cpu"
+    if request == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("CUDA unavailable. Use --device auto or install CUDA-enabled PyTorch.")
+    return torch.device(request)
+
+
 def save(path, value):
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(value,indent=2,allow_nan=False))
@@ -21,6 +29,7 @@ def save(path, value):
 
 @torch.no_grad()
 def evaluate(net,c,seed,task,split,L):
+    device = next(net.parameters()).device
     correct = count = exact = loss = free = free_exact = 0
     violations = missed = false_alarms = 0
     free_samples = free_tokens = 0
@@ -29,11 +38,12 @@ def evaluate(net,c,seed,task,split,L):
     start = time.perf_counter()
     for j in range(c["eval_batches"]):
         x,y,d = batch(task,L,c.get("eval_batch_size",c["batch"]),seed,c.get("stream_prefix","")+split,j,c["vocab"],c["pairs"])
-        logits = net(x)
-        pred = logits.argmax(-1)
-        valid = y!=-100
+        # Keep per-distance accounting on CPU, decoding and loss on the model device.
+        inputs = x.to(device)
+        logits = net(inputs)
+        pred = logits.argmax(-1).cpu()
         hit = pred==y
-        loss += F.cross_entropy(logits[valid],y[valid],reduction="sum").item()
+        loss += F.cross_entropy(logits.flatten(0,1), y.to(device).flatten(),reduction="sum").item()
         mask = d>=0
         if task == "selective_forget":
             from round3_tasks import memory_masks
@@ -57,14 +67,14 @@ def evaluate(net,c,seed,task,split,L):
             n = len(targets)
             first = targets[0].item()
             free_tokens += n * x.size(0)
-            out,cache = net(x[:,:first+1],return_cache=True)
+            out,cache = net(inputs[:,:first+1],return_cache=True)
             generated = []
             for k in range(n):
                 token = out[:,-1:].argmax(-1)
                 generated.append(token)
                 if k+1<n:
                     out,cache = net(token,cache=cache,return_cache=True)
-            hits = torch.cat(generated,1)==y[:,first:first+n]
+            hits = torch.cat(generated,1).cpu()==y[:,first:first+n]
             free += hits.sum().item()
             free_exact += hits.all(1).sum().item()
     samples = c.get("eval_batch_size",c["batch"])*c["eval_batches"]
@@ -77,33 +87,44 @@ def evaluate(net,c,seed,task,split,L):
                 goal_counts=dict(violations=violations,missed=missed,false_alarms=false_alarms) if task=="goal" else None)
 
 
-def run(c,kind,task,seed,root,resume):
+def run(c,kind,task,seed,root,resume,device="auto"):
+    device = resolve_device(device)
     path = root/f"{task}-{kind}-{seed}"
     path.mkdir(parents=True,exist_ok=resume)
     torch.manual_seed(seed)
-    net = Decoder(c,kind)
+    net = Decoder(c,kind).to(device)
     opt = torch.optim.AdamW(net.parameters(),lr=c["lr"],weight_decay=c["weight_decay"])
     config = dict(config=c,kind=kind,task=task,seed=seed,
                   commit=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),
                   torch=torch.__version__,python=sys.version,platform=platform.platform(),
-                  threads=torch.get_num_threads(),device="cpu",precision="fp32",
+                  threads=torch.get_num_threads(),device=str(device),precision="fp32",
                   parameters=sum(p.numel() for p in net.parameters()),
                   pe_parameters=sum(p.numel() for name,p in net.named_parameters()
                                     if ".pe." in name or ".step_" in name))
     checkpoint = path/"checkpoint.pt"
-    if (path/"manifest.json").exists() and json.loads((path/"manifest.json").read_text())!=config:
-        raise ValueError("resume manifest mismatch")
-    save(path/"manifest.json",config)
+    manifest = path/"manifest.json"
+    if manifest.exists():
+        previous = json.loads(manifest.read_text())
+        history = previous.pop("device_history", [])
+        old_device = previous.pop("device")
+        if previous != {k:v for k,v in config.items() if k != "device"}:
+            raise ValueError("resume manifest mismatch")
+        if old_device != str(device):
+            history.append(old_device)
+        if history:
+            config["device_history"] = history
     logs=[]
     if resume and checkpoint.exists():
-        ck = torch.load(checkpoint)
+        ck = torch.load(checkpoint, map_location="cpu")
         net.load_state_dict(ck["model"])
         opt.load_state_dict(ck["optimizer"])
         logs=ck["logs"]
+    save(manifest, config)
     try:
         for i in range(len(logs),c["steps"]):
             start=time.perf_counter()
             x,y,_=batch(task,c["length"],c["batch"],seed,c.get("stream_prefix","")+"train",i,c["vocab"],c["pairs"])
+            x, y = x.to(device), y.to(device)
             opt.zero_grad(set_to_none=True)
             logits=net(x)
             loss=F.cross_entropy(logits.flatten(0,1),y.flatten())
@@ -141,7 +162,10 @@ if __name__=="__main__":
     parser.add_argument("--output",type=Path,required=True)
     parser.add_argument("--resume",action="store_true")
     parser.add_argument("--threads", type=int, default=1, help="CPU threads per training run")
+    parser.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
     args=parser.parse_args()
+    device = resolve_device(args.device)
+    print("Training device:", device, torch.cuda.get_device_name(device) if device.type == "cuda" else "")
     if args.threads < 1:
         parser.error("--threads must be positive")
     torch.set_num_threads(args.threads)
@@ -150,4 +174,4 @@ if __name__=="__main__":
         for task in c["tasks"]:
             for kind in c["models"]:
                 print(f"{task} / {kind} / seed {seed} / {c['steps']} updates", flush=True)
-                run(c,kind,task,seed,args.output,args.resume)
+                run(c,kind,task,seed,args.output,args.resume,device)
