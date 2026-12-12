@@ -26,6 +26,16 @@ results/smoke 保存全部 15 个独立训练记录，results/calibration 保存
 
 ## 第三轮训练
 
+默认运行 [原定规模](configs/round3_full.json)。模型为 4 层、宽度 128、4 头、每头 32 维、前馈层 512、词表 256。训练长度 256，每组 5000 步，测试长度 64～4096。六种编码、三个任务和三个种子共 54 组，顺序执行。沿用原模板的 batch 1，每个长度评估 8 条序列。长序列 Copy 自回归评估耗时较长。
+
+```bash
+python train.py --output results/round3-full --threads 4
+```
+
+当前训练使用 CPU。可按本机调整线程数，默认 1。续训时保持线程数、配置、提交和输出目录一致，追加 `--resume`。旧的小模型检查点与完整尺寸不兼容。要调整批量或实验组合，可复制完整配置并通过 `--config` 指定，使用新的输出目录。
+
+### 复现之前的小规模实验
+
 ```bash
 python -m pytest -q
 python train.py --config configs/round3_smoke.json --output results/round3-smoke

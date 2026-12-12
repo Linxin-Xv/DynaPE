@@ -137,13 +137,17 @@ def run(c,kind,task,seed,root,resume):
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
-    parser.add_argument("--config",default="configs/smoke.json")
+    parser.add_argument("--config",default="configs/round3_full.json", help="default: configs/round3_full.json")
     parser.add_argument("--output",type=Path,required=True)
     parser.add_argument("--resume",action="store_true")
+    parser.add_argument("--threads", type=int, default=1, help="CPU threads per training run")
     args=parser.parse_args()
-    torch.set_num_threads(1)
+    if args.threads < 1:
+        parser.error("--threads must be positive")
+    torch.set_num_threads(args.threads)
     c=json.loads(Path(args.config).read_text())
     for seed in c["seeds"]:
         for task in c["tasks"]:
             for kind in c["models"]:
+                print(f"{task} / {kind} / seed {seed} / {c['steps']} updates", flush=True)
                 run(c,kind,task,seed,args.output,args.resume)
